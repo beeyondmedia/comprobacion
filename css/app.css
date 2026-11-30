@@ -210,3 +210,20 @@ tr.pcara td:first-child{color:var(--muted);text-align:center}
 .fotosn button:disabled{opacity:.4;cursor:default}
 .fotosn input{flex:none;width:56px!important;min-width:0;padding:0!important;height:26px;border:0;text-align:center;font-weight:600;font-variant-numeric:tabular-nums;background:transparent;color:var(--fg);-moz-appearance:textfield}
 .fotosn input::-webkit-outer-spin-button,.fotosn input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+/* ---------- Menú de tres botones (Control · Comprobación · Validador de artes) */
+.modulos{display:flex;flex-direction:column;gap:8px}
+.modbtn{display:flex;justify-content:space-between;align-items:center;width:100%;padding:10px 12px;border-radius:9px;border:1px solid var(--side-line);background:transparent;color:var(--side-fg);font:inherit;font-size:15px;font-weight:600;cursor:pointer;text-align:left}
+.modbtn:hover{background:var(--side-hover)}
+.modbtn:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.modulo.actual>.modbtn{background:var(--side-hover);border-color:rgb(255 255 255/.55)}
+.modbtn .chev{width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin:-3px 2px 0 8px;transition:transform .15s}
+.modulo.on>.modbtn .chev{transform:rotate(-135deg);margin-top:4px}
+.modulo .sub{display:flex;flex-direction:column;gap:12px;padding:10px 0 4px 8px}
+.mainwrap{min-width:0}
+.frames{height:100vh}
+.frames iframe{display:block;width:100%;height:100%;border:0;background:var(--bg)}
+@media (max-width:860px){
+  .modulos{width:100%;flex-direction:column}
+  .frames{height:calc(100vh - 60px)}
+}

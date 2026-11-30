@@ -7,6 +7,21 @@ App web interna para controlar la comprobación fotográfica de los soportes de 
 - **Sin servidor propio:** todo corre en el navegador y las **reglas de Firestore** (`firestore.rules`) deciden quién puede leer o escribir.
 - **Modo demostración:** si `js/config.js` no tiene la configuración de Firebase, o si abres la app con `?demo` al final del link, funciona con datos de prueba guardados solo en tu navegador.
 
+## Tres secciones en una sola app
+
+Desde diciembre de 2026 la app junta lo que antes eran tres apps. En la barra izquierda hay tres botones y cada uno despliega su submenú:
+
+| Botón | Qué es | Antes |
+|---|---|---|
+| **Control** | Avance, Control, Campañas, Cargas, Inventario y Usuarios | esta misma app |
+| **Comprobación** | Armar los testigos fotográficos: plan + reporte Media Nitro + ZIP de fotos → PPT y ZIP renombrado (carpeta `testigos/`) | app Testigos (`beeyondmedia/BEEYOND-TESTIGOS`) |
+| **Validador de artes** | Revisar que los artes vengan a la medida de cada soporte y el catálogo de soportes de proveedores (carpeta `validador/`) | `fabela2027.github.io/validador-artes` |
+
+- **Un solo inicio de sesión** (correo y contraseña) y **los mismos usuarios** (Control › Usuarios) para las tres.
+- Comprobación y Validador se abren dentro de la página y **no pierden lo que tenías cargado** al cambiar de sección (mientras no recargues la página).
+- Para guardar en Comprobación (equivalencias, numeración y fotos elegidas) y para editar el catálogo del Validador se necesita rol **Verificador** o superior; Consulta puede usarlas sin guardar.
+- Datos en Firestore: `testigos_campanas/{identificador}` (Comprobación) y `validador_soportes/{id}` (Validador). Sus reglas ya están en `firestore.rules`.
+
 ## Roles
 
 | Rol | Puede |
@@ -101,6 +116,8 @@ js/carga-ppt.js       carga de la PPT de comprobación (cuenta fotos por ubicaci
 js/ppt.js             lectura del .pptx y búsqueda de cada diapositiva en el periodo
 js/excel.js           lectura de Excel, normalización y búsqueda de coincidencias
 js/backend-firebase.js / js/backend-demo.js   acceso a datos
+testigos/             sección Comprobación (antes app Testigos); pruebas: cd testigos && node --test tests/*.test.mjs
+validador/            sección Validador de artes (página única + soportes.json para el modo demostración)
 firestore.rules       reglas de seguridad (pegar en la consola de Firebase)
 ```
 

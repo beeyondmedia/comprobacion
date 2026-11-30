@@ -1,0 +1,1764 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Validador de Artes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<script>
+// Esta sección vive dentro de la app principal (botón "Validador de artes"). Si se abre sola, se manda allá.
+if(window.top===window.self&&!/[?&]demo\b/.test(location.search))location.replace("../#validador"+(location.hash==="#soportes"?"-soportes":""));
+if(window.top!==window.self)document.documentElement.classList.add("embebido");
+</script>
+<script>try{var t=localStorage.getItem("bym-tema");if(t==="dark")document.documentElement.dataset.theme="dark";}catch(e){}</script>
+<style>
+/* Layout: barra lateral Beeyond (degradado coral) + área de trabajo. Marca: coral #F44A64 → #F78165, azul pizarra #2D3D4C, fondo hueso #F7F6F4, Rubik. */
+:root{
+  --bg:#f7f6f4; --surface:#ffffff; --sunk:#f1efec; --ink:#1f2a36; --head:#2d3d4c; --muted:#66707c; --line:#e4e1dc;
+  --accent:#e63e5a; --accent-ink:#ffffff; --accent-soft:#fde6ea; --grad:linear-gradient(90deg,#f44a64,#f78165);
+  --side:linear-gradient(180deg,#ea415d 0%,#ef5a5f 55%,#f2765c 100%); --side-fg:#ffffff; --side-muted:rgb(255 255 255/.78); --side-hover:rgb(255 255 255/.16); --side-line:rgb(255 255 255/.3); --side-active-fg:#d93652;
+  --ok:#1f8a4c; --ok-soft:#dcf3e5; --warn:#b06d00; --warn-soft:#fdf0d6; --err:#b4232f; --err-soft:#fbe0e2; --info:#2d3d4c; --info-soft:#ecebe8;
+  --f-display:"Rubik",system-ui,-apple-system,"Segoe UI",sans-serif; --f-body:"Rubik",system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#141a21; --surface:#1c242e; --sunk:#243040; --ink:#e8ecf1; --head:#f2f5f8; --muted:#9daabb; --line:#334255;
+  --accent:#ff6b80; --accent-ink:#ffffff; --accent-soft:#3a2230;
+  --side:linear-gradient(180deg,#a8304a 0%,#ad3e45 55%,#a9503c 100%); --side-muted:rgb(255 255 255/.72); --side-hover:rgb(255 255 255/.12); --side-line:rgb(255 255 255/.22); --side-active-fg:#a8304a;
+  --ok:#4cc27e; --ok-soft:#163525; --warn:#e6a93b; --warn-soft:#3a2c12; --err:#ff7b6e; --err-soft:#3d1c19; --info:#c5d0dc; --info-soft:#26303c; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45}
+h1,h2,h3{color:var(--head)}
+.shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100vh}
+.side{background:var(--side);color:var(--side-fg);padding:18px 12px;display:flex;flex-direction:column;gap:18px;position:sticky;top:0;height:100vh;overflow:auto}
+.side .brand{padding:0 8px;display:flex;flex-direction:column;gap:6px}
+.side .brand .logo{color:#fff;height:30px;width:auto;align-self:flex-start}
+.side .brand b{color:var(--side-fg);font-size:14px;font-weight:500}
+.navgroup{display:flex;flex-direction:column;gap:2px}
+.navgroup>span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--side-muted);font-weight:600;padding:0 8px 4px}
+.navgroup a{display:flex;align-items:center;padding:7px 10px;border-radius:7px;text-decoration:none;color:var(--side-fg);font-weight:500}
+.navgroup a:hover{background:var(--side-hover)}
+.navgroup a[aria-current="page"]{background:#fff;color:var(--side-active-fg);font-weight:600;box-shadow:0 2px 8px rgb(120 20 40/.18)}
+.side .foot{margin-top:auto;padding:10px 8px;border-top:1px solid var(--side-line);font-size:12px;color:var(--side-muted);display:flex;flex-direction:column;gap:8px}
+.side .foot button{background:transparent;color:var(--side-fg);border-color:var(--side-line);align-self:flex-start;font-size:12px;padding:4px 9px}
+.side .foot button:hover{background:var(--side-hover);border-color:var(--side-line)}
+.wrap{min-width:0;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
+.pagehead{padding-block:20px 18px}
+.pagehead h1{margin:0;font-size:24px;font-weight:500;letter-spacing:-.01em}
+.pagehead p{margin:4px 0 0;color:var(--muted);max-width:70ch}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+main.wrap{padding-block:0 64px;display:grid;gap:20px;align-content:start;max-width:1180px}
+@media (max-width:860px){
+  .shell{grid-template-columns:1fr}
+  .side{position:static;height:auto;flex-direction:row;flex-wrap:wrap;gap:8px;padding:10px max(12px,env(safe-area-inset-left,0px))}
+  .side .brand{width:100%}
+  .navgroup{flex-direction:row;flex-wrap:wrap}
+  .navgroup>span{display:none}
+  .side .foot{margin-top:0;border-top:0;flex-direction:row;align-items:center;width:100%;padding:0 8px}
+  .wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+}
+.banner{font-size:13px;padding:9px 12px;border-radius:6px;background:var(--warn-soft);color:var(--warn)}
+.banner b{color:inherit}
+.eyebrow{font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);font-weight:600}
+h2{font-family:var(--f-display);font-weight:500;font-size:17px;margin:0;text-wrap:balance}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.spacer{flex:1}
+button,.btn{font:inherit;font-weight:600;font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 13px;border-radius:6px;cursor:pointer}
+button:hover{background:var(--sunk)}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--grad);border-color:transparent;color:#fff;font-weight:600}
+button.primary:hover{filter:brightness(1.05)}
+button.ghost{background:transparent;border-color:transparent;color:var(--muted);padding-inline:8px}
+button.ghost:hover{color:var(--ink)}
+button.danger{color:var(--err)}
+select,input,textarea{font:inherit;font-size:.92rem;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+textarea{width:100%;font-family:var(--f-mono);font-size:.8rem}
+label.f{display:grid;gap:4px;font-size:.8rem;color:var(--muted);min-width:0}
+label.f > span{font-weight:500}
+
+/* Zona de carga con marcas de corte */
+.drop{position:relative;background:var(--surface);border:2px dashed var(--line);border-radius:10px;padding:28px 20px;text-align:center;display:grid;gap:8px;justify-items:center;transition:background .15s,border-color .15s}
+.drop.over{background:var(--accent-soft);border-color:var(--accent)}
+.drop strong{font-size:17px;font-weight:600;color:var(--head)}
+.drop small{color:var(--muted)}
+.controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:20px;align-items:start}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:12px;min-width:0}
+.spec{font-family:var(--f-mono);font-size:.8rem;color:var(--muted);display:grid;gap:2px}
+.spec b{color:var(--ink);font-weight:500}
+
+/* Resumen */
+.summary{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.count{font-family:var(--f-mono);font-size:.82rem;padding:4px 10px;border-radius:999px;font-variant-numeric:tabular-nums}
+.c-ok{background:var(--ok-soft);color:var(--ok)} .c-warn{background:var(--warn-soft);color:var(--warn)} .c-err{background:var(--err-soft);color:var(--err)}
+
+/* Resultados */
+.results{display:grid;gap:10px}
+.res{background:var(--surface);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:6px;display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:16px;padding:14px;align-items:start}
+.res.v-ok{border-left-color:var(--ok)} .res.v-warn{border-left-color:var(--warn)} .res.v-err{border-left-color:var(--err)}
+.thumb{width:120px;height:90px;background:var(--sunk);border-radius:3px;display:grid;place-items:center;overflow:hidden}
+.thumb img,.thumb canvas{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.thumb .fmt{font-family:var(--f-mono);font-size:.8rem;color:var(--muted)}
+.res .name{font-weight:600;word-break:break-word}
+.meta{font-family:var(--f-mono);font-size:.78rem;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;flex-wrap:wrap;gap:2px 14px}
+.cmp{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-family:var(--f-mono);font-size:.8rem;font-variant-numeric:tabular-nums;margin-top:6px}
+.cmp dt{color:var(--muted)} .cmp dd{margin:0}
+.checks{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px;font-size:.88rem}
+.checks li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px}
+.checks li::before{font-family:var(--f-mono);font-weight:600;text-align:center}
+.checks .l-ok::before{content:"✓";color:var(--ok)} .checks .l-warn::before{content:"!";color:var(--warn)} .checks .l-err::before{content:"✕";color:var(--err)} .checks .l-info::before{content:"i";color:var(--info)}
+.rside{display:grid;gap:8px;justify-items:end;min-width:0}
+.pill{font-weight:600;font-size:12px;padding:3px 10px;border-radius:99px;white-space:nowrap}
+.p-ok{background:var(--ok-soft);color:var(--ok)} .p-warn{background:var(--warn-soft);color:var(--warn)} .p-err{background:var(--err-soft);color:var(--err)} .p-wait{background:var(--sunk);color:var(--muted)}
+.rside select{max-width:240px;font-size:.82rem}
+.empty{color:var(--muted);text-align:center;padding:24px;border:1px dashed var(--line);border-radius:6px;font-size:.9rem}
+
+/* Catálogo */
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;white-space:nowrap}
+th{font-family:var(--f-mono);font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:500;background:var(--sunk)}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+tr.grp td{background:var(--bg);font-weight:600;color:var(--head)}
+.tag{font-family:var(--f-mono);font-size:.7rem;padding:1px 6px;border-radius:3px;background:var(--sunk);color:var(--muted)}
+.tag.ex{background:var(--warn-soft);color:var(--warn)}
+.form{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.form .wide{grid-column:1/-1}
+.form .half{grid-column:span 2}
+.hint{font-size:.82rem;color:var(--muted);margin:0}
+tr.falta td{color:var(--muted)}
+td.wrap{white-space:normal;min-width:180px;max-width:340px}
+details summary{cursor:pointer;color:var(--muted);font-size:.8rem}
+details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
+.tag.ad{background:var(--info-soft);color:var(--info)}
+.rside .hint{max-width:240px;text-align:right;font-size:.76rem}
+@media (max-width:760px){.rside .hint{text-align:left}}
+.genbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:10px 0 12px;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--warn) 12%,transparent);border:1px solid color-mix(in srgb,var(--warn) 35%,transparent)}
+.genbar .hint{margin:2px 0 0}
+#planTable td.artes{overflow-wrap:anywhere;min-width:220px;max-width:340px;font-size:.85rem}
+#planTable .acts{min-width:150px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.login{position:fixed;inset:0;z-index:40;display:grid;place-items:center;align-content:center;gap:22px;padding:24px max(16px,env(safe-area-inset-left,0px));background:linear-gradient(90deg,#f44a64,#f78165);overflow:auto}
+.login .logo{color:#fff;height:46px;width:auto}
+.login form{width:min(380px,100%);background:var(--surface);border-radius:14px;padding:28px;display:flex;flex-direction:column;gap:14px;box-shadow:0 18px 40px rgb(120 30 45/.25)}
+.login h1{margin:0;font-size:22px;font-weight:500}
+.login p{margin:0;color:var(--muted)}
+.login input{width:100%}
+.msg{font-size:13px;padding:9px 12px;border-radius:6px}
+.msg.ok{background:var(--ok-soft);color:var(--ok)} .msg.err{background:var(--err-soft);color:var(--err)}
+.small-btn{font-size:12px;padding:3px 9px;margin-top:4px}
+.modal{position:fixed;inset:0;z-index:35;background:rgb(0 0 0/.35);display:grid;place-items:center;padding:16px max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.modal .card{background:var(--surface);border-radius:12px;padding:20px;width:min(760px,100%);display:grid;gap:14px;box-shadow:0 18px 40px rgb(0 0 0/.25)}
+.modal h2{font-size:18px}
+.viewer{position:fixed;inset:0;z-index:45;background:rgb(16 20 26/.94);display:grid;grid-template-rows:auto minmax(0,1fr);color:#fff}
+.vbar{display:flex;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-left,0px));min-width:0}
+.vname{display:grid;min-width:0}.vname b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vname span{font-size:.82rem;opacity:.7;font-family:var(--f-mono)}
+.vbtn{background:rgb(255 255 255/.12);color:#fff;border:0;border-radius:8px;min-width:38px;height:38px;font-size:20px;cursor:pointer}.vbtn:hover{background:rgb(255 255 255/.22)}
+#vPos{font-size:.85rem;opacity:.75;font-family:var(--f-mono)}
+.vstage{display:grid;place-items:center;padding:8px 16px 20px;min-height:0;overflow:auto}
+.vstage img,.vstage video,.vstage canvas{max-width:100%;max-height:calc(100dvh - 90px);object-fit:contain;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px;box-shadow:0 8px 30px rgb(0 0 0/.4)}
+.vstage iframe{width:min(1000px,100%);height:calc(100dvh - 90px);border:0;background:#fff}
+.thumb.clic{cursor:zoom-in}.thumb.clic:hover{outline:2px solid var(--accent, #f44a64)}
+.linkbtn{background:none;border:0;padding:0;color:inherit;text-decoration:underline dotted;cursor:zoom-in;font:inherit;text-align:left}
+.genprev{background:var(--sunk);border-radius:8px;padding:12px;display:grid;place-items:center}
+.genprev canvas{max-width:100%;max-height:50vh;height:auto;box-shadow:0 0 0 1px var(--line)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:var(--surface);color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--head);color:var(--surface)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:6px;font-size:.88rem;z-index:20}
+@media (max-width:760px){
+  .controls{grid-template-columns:1fr}
+  .res{grid-template-columns:80px minmax(0,1fr)}
+  .thumb{width:80px;height:64px}
+  .rside{grid-column:1/-1;justify-items:start;grid-auto-flow:row}
+  .form .half{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* Dentro de la app principal: sin barra lateral propia (la pone la página principal). */
+.embebido .shell{grid-template-columns:minmax(0,1fr)}
+.embebido .side{display:none}
+</style>
+</head>
+<body>
+<div class="shell">
+<aside class="side">
+  <div class="brand"><svg class="logo" viewBox="0 0 210 58" role="img" aria-label="Beeyond"><path d="M3 38v15h14" fill="none" stroke="currentColor" stroke-width="5"/><text x="20" y="44" font-family="Rubik,Arial,sans-serif" font-weight="600" font-size="44" textLength="166" lengthAdjust="spacingAndGlyphs" fill="currentColor">Beeyond</text><path d="M193 5h14v15" fill="none" stroke="currentColor" stroke-width="5"/></svg><b>Validador de artes</b></div>
+  <nav class="navgroup" aria-label="Secciones"><span>Operación</span>
+    <a href="#revisar" id="tab-revisar">Revisar artes</a>
+    <a href="#soportes" id="tab-soportes">Soportes de proveedores</a>
+  </nav>
+  <div class="foot"><div id="userBox" hidden><b id="userMail" style="color:var(--side-fg);display:block;overflow-wrap:anywhere"></b><button type="button" id="logoutBtn" class="btn small" style="margin-top:6px">Salir</button></div><span>Los artes se revisan en tu equipo; no se suben a ningún lado.</span><button type="button" id="temaBtn" class="btn small"></button></div>
+</aside>
+<div style="min-width:0">
+<div class="wrap pagehead"><h1 id="pageTitle">Revisar artes</h1><p id="pageSub">Sube el plan de campaña y los artes para comprobar que vengan a la medida, resolución y formato de cada soporte.</p></div>
+
+<main class="wrap">
+  <div class="banner" id="storeNote" hidden></div>
+
+  <!-- ============ REVISAR ============ -->
+  <section id="view-revisar" class="grid" style="display:grid;gap:24px">
+    <div class="controls">
+      <div class="panel">
+        <div class="eyebrow">Paso 1</div>
+        <label class="f"><span>Revisar contra</span>
+          <select id="globalSel"></select>
+        </label>
+        <div class="spec" id="globalSpec"></div>
+        <p class="hint">En automático, cada archivo se compara con el soporte cuya proporción se le parece más. Si subes el plan de campaña, se compara con las medidas del plan. Puedes cambiarlo por archivo.</p>
+        <div class="row"><button type="button" id="pickPlan">Subir plan de campaña</button><button type="button" class="ghost" id="clearPlan" hidden>Quitar plan</button></div>
+        <input type="file" id="planIn" hidden accept=".xlsx,.xls,.csv">
+      </div>
+      <div>
+        <div class="drop" id="drop">
+          
+          <div class="eyebrow">Paso 2</div>
+          <strong>Arrastra aquí los artes</strong>
+          <small>Archivos sueltos, la carpeta completa o el ZIP que mandó la agencia. JPG, PNG, TIFF, PSD, PDF, AI, EPS, MP4, MOV o WEBM. Los archivos no salen de tu equipo.</small>
+          <div class="row" style="justify-content:center"><button class="primary" id="pick" type="button">Elegir archivos</button><button id="pickDir" type="button">Elegir carpeta</button></div>
+          <input type="file" id="dirIn" hidden webkitdirectory multiple>
+          <input type="file" id="fileIn" multiple hidden accept=".zip,.jpg,.jpeg,.png,.tif,.tiff,.psd,.pdf,.ai,.eps,.gif,.webp,.mp4,.mov,.webm,.m4v,image/*,video/*,application/pdf,application/zip">
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="planBox" hidden>
+      <div class="row"><div><div class="eyebrow" id="planEyebrow">Plan de campaña</div><h2 id="planTitle"></h2></div><div class="spacer"></div><div class="summary" id="planSummary"></div></div>
+      <p class="hint" id="planHint"></p>
+      <div class="genbar" id="planGen" hidden><div><b id="planGenTitle"></b><p class="hint" id="planGenHint"></p></div><div class="spacer"></div><button type="button" class="primary" id="planGenAll"></button></div>
+      <div class="tablewrap"><table id="planTable"></table></div>
+    </div>
+
+    <div class="row">
+      <h2>Resultados</h2>
+      <div class="summary" id="summary"></div>
+      <div class="spacer"></div>
+      <label class="row outfmt" style="gap:6px;font-size:.88rem">Entregar en <select class="outFmt"><option value="auto">Lo que pida el plan</option><option value="JPG">JPG</option><option value="MP4">MP4</option></select></label>
+      <button id="adaptAll" type="button" hidden>Adaptar todos</button>
+      <button id="copyReport" type="button">Copiar reporte</button>
+      <button class="ghost" id="clearFiles" type="button">Limpiar</button>
+    </div>
+    <div class="results" id="results"></div>
+
+    <div class="panel" id="entregas" hidden>
+      <div class="row"><div><div class="eyebrow">Paso 3</div><h2>Entregas por proveedor</h2></div><div class="spacer"></div>
+        <label class="row outfmt" style="gap:6px;font-size:.88rem">Entregar en <select class="outFmt"><option value="auto">Lo que pida el plan</option><option value="JPG">JPG</option><option value="MP4">MP4</option></select></label>
+        <button type="button" id="genAll" hidden></button>
+        <button type="button" class="primary" id="zipAll" hidden>Descargar todos en una carpeta</button>
+        <label class="row" style="gap:6px;font-size:.88rem"><input type="checkbox" id="inclWarn" checked> Incluir los que dicen “Revisar”</label></div>
+      <div class="row" style="gap:8px 12px;margin:6px 0 4px;flex-wrap:wrap"><label class="row" style="gap:8px;font-size:.88rem">Nombre de los archivos en el ZIP: <input id="campNombre" type="text" style="min-width:220px" placeholder="Nombre de la campaña"></label><span class="hint" id="campEj" style="margin:0"></span></div>
+      <p class="hint">Cada ZIP lleva los artes de ese proveedor en una carpeta por soporte, más una lista con lo que contiene. Súbelo a tu OneDrive, Drive o WeTransfer y manda el link. Los que no cumplen no se incluyen.</p>
+      <div class="tablewrap"><table id="entTable"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ SOPORTES ============ -->
+  <section id="view-soportes" hidden style="gap:20px">
+    <div class="row">
+      <h2>Catálogo de soportes</h2>
+      <div class="spacer"></div>
+      <button class="ghost danger" id="delExamples" type="button" hidden>Borrar ejemplos</button>
+      <button class="ghost" id="exportCat" type="button" hidden>Descargar catálogo</button>
+      <button id="toggleImport" type="button">Pegar desde Excel</button>
+      <button class="primary" id="newSup" type="button">Agregar soporte</button>
+    </div>
+
+    <div class="panel" id="importPanel" hidden>
+      <div class="eyebrow">Importar varios</div>
+      <p class="hint">Copia las filas de tu hoja de cálculo y pégalas aquí, una fila por soporte, con las columnas en este orden: <b>Proveedor, Soporte, Tipo (impreso/digital), Ancho, Alto, Unidad (cm/m/mm/in/px), Escala %, Sangrado, DPI mínimo, Formatos, Color (CMYK/RGB), Peso máx. MB, Duración s, Notas</b>. Las columnas vacías se toman como “sin requisito”.</p>
+      <textarea id="importText" rows="6" placeholder="Proveedor Ejemplo	Espectacular	impreso	12.9	7.2	m	10	0.1	72	PDF, TIFF	CMYK			"></textarea>
+      <div class="row"><span class="hint" id="importInfo"></span><div class="spacer"></div><button class="ghost" id="cancelImport" type="button">Cancelar</button><button class="primary" id="doImport" type="button">Importar</button></div>
+    </div>
+
+    <form class="panel" id="supForm" hidden>
+      <div class="row"><div class="eyebrow" id="formTitle">Nuevo soporte</div></div>
+      <div class="form">
+        <label class="f half"><span>Proveedor</span><input id="s-proveedor" required list="provList" autocomplete="off"></label>
+        <datalist id="provList"></datalist>
+        <label class="f half"><span>Soporte</span><input id="s-nombre" required placeholder="Espectacular, parabús, pantalla…"></label>
+        <label class="f"><span>Tipo</span><select id="s-tipo"><option value="impreso">Impreso</option><option value="digital">Pantalla digital</option></select></label>
+        <label class="f"><span>Ancho</span><input id="s-ancho" type="number" step="any" min="0" required></label>
+        <label class="f"><span>Alto</span><input id="s-alto" type="number" step="any" min="0" required></label>
+        <label class="f"><span>Unidad</span><select id="s-unidad"><option>cm</option><option>m</option><option>mm</option><option value="in">pulgadas</option><option>px</option></select></label>
+        <label class="f only-print"><span>Escala del archivo %</span><input id="s-escala" type="number" step="any" min="1" placeholder="100"></label>
+        <label class="f only-print"><span>Sangrado por lado</span><input id="s-sangrado" type="number" step="any" min="0" placeholder="0"></label>
+        <label class="f only-print"><span>DPI mínimo (en el archivo)</span><input id="s-dpiMin" type="number" step="any" min="0"></label>
+        <label class="f only-print"><span>Modo de color</span><select id="s-color"><option value="">Cualquiera</option><option>CMYK</option><option>RGB</option></select></label>
+        <label class="f"><span>Formatos aceptados</span><input id="s-formatos" placeholder="PDF, TIFF, JPG"></label>
+        <label class="f"><span>Peso máximo MB</span><input id="s-pesoMaxMB" type="number" step="any" min="0"></label>
+        <label class="f only-digital"><span>Duración del spot (s)</span><input id="s-duracionSeg" type="number" step="any" min="0"></label>
+        <label class="f"><span>Tolerancia %</span><input id="s-tolerancia" type="number" step="any" min="0" placeholder="1"></label>
+        <label class="f wide"><span>Notas</span><input id="s-notas" placeholder="Ej. dejar zona de seguridad de 10 cm, entregar en CMYK FOGRA39"></label>
+      </div>
+      <p class="hint only-print">Escala: muchos proveedores piden el archivo de espectacular al 10 % del tamaño real. El DPI mínimo se mide en el archivo a esa escala. El sangrado se escribe a tamaño real, en la misma unidad.</p>
+      <div class="row"><div class="spacer"></div><button class="ghost" type="button" id="cancelSup">Cancelar</button><button class="primary" type="submit" id="saveSup">Guardar soporte</button></div>
+    </form>
+
+    <div class="tablewrap"><table id="supTable"></table></div>
+  </section>
+</main>
+</div>
+</div>
+<div class="login" id="login" hidden>
+  <svg class="logo" viewBox="0 0 210 58" role="img" aria-label="Beeyond"><path d="M3 38v15h14" fill="none" stroke="currentColor" stroke-width="5"/><text x="20" y="44" font-family="Rubik,Arial,sans-serif" font-weight="600" font-size="44" textLength="166" lengthAdjust="spacingAndGlyphs" fill="currentColor">Beeyond</text><path d="M193 5h14v15" fill="none" stroke="currentColor" stroke-width="5"/></svg>
+  <form id="loginForm" autocomplete="on">
+    <h1>Validador de artes</h1><p>Entra con tu correo y contraseña de Beeyond (los mismos de Comprobación fotográfica).</p>
+    <label class="f"><span>Correo</span><input type="email" id="loginMail" required autocomplete="username"></label>
+    <label class="f"><span>Contraseña</span><input type="password" id="loginPass" required autocomplete="current-password"></label>
+    <button class="primary" type="submit" id="loginBtn">Entrar</button>
+    <button type="button" id="loginReset">Olvidé mi contraseña</button>
+    <div id="loginMsg" class="msg err" hidden></div>
+  </form>
+</div>
+<div class="viewer" id="viewer" hidden role="dialog" aria-modal="true" aria-label="Vista previa">
+  <div class="vbar"><div class="vname"><b id="vName"></b><span id="vInfo"></span></div><div class="spacer"></div>
+    <button type="button" class="vbtn" id="vPrev" aria-label="Anterior">‹</button><span id="vPos"></span><button type="button" class="vbtn" id="vNext" aria-label="Siguiente">›</button>
+    <button type="button" class="vbtn" id="vClose" aria-label="Cerrar">✕</button></div>
+  <div class="vstage" id="vStage"></div>
+</div>
+<div class="modal" id="genModal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="genTitle">
+    <div><div class="eyebrow" id="genEyebrow">Generar arte</div><h2 id="genTitle"></h2></div>
+    <div class="row">
+      <label class="f" style="flex:1 1 260px"><span>Arte de origen</span><select id="genSrc"></select></label>
+      <label class="f"><span>Formato</span><select id="genFmt"><option value="auto">Lo que pida el plan</option><option value="JPG">JPG</option><option value="MP4">MP4</option></select></label>
+      <div class="f"><span>Cómo acomodarlo</span><div class="seg"><button type="button" id="genCrop" aria-pressed="true">Recortar orillas</button><button type="button" id="genFill" aria-pressed="false">Rellenar con color</button></div></div>
+    </div>
+    <label class="f" id="genTWrap" hidden><span>Cuadro del video para la imagen fija: <b id="genTVal"></b></span><input type="range" id="genT" min="0" step="0.1"></label>
+    <div class="genprev"><canvas id="genCanvas"></canvas></div>
+    <p class="hint" id="genInfo"></p>
+    <div class="row"><div class="spacer"></div><button type="button" id="genCancel">Cancelar</button><button type="button" class="primary" id="genOk">Usar este arte</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ---------------- utilidades ---------------- */
+const $ = (s, r = document) => r.querySelector(s);
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return e;
+}
+const nf = (v, d = 1) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("es-MX", { maximumFractionDigits: d });
+const toCm = (v, u) => { v = +v || 0; return u === "m" ? v * 100 : u === "mm" ? v / 10 : u === "in" ? v * 2.54 : v; };
+const near = (a, b, tol) => Math.abs(a - b) <= Math.abs(b) * tol / 100 + 1e-9;
+const pct = (a, b) => Math.abs(a / b - 1) * 100;
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+let toastT; function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2600); }
+const FMT_ALIAS = { JPEG: "JPG", TIF: "TIFF", M4V: "MP4" };
+const normFmt = f => { f = String(f || "").trim().toUpperCase().replace(/^\./, ""); return FMT_ALIAS[f] || f; };
+const fmtList = s => String(s || "").split(/[,;\/\s]+/).map(normFmt).filter(Boolean);
+function orient(w, h) { return Math.abs(w - h) / Math.max(w, h) < 0.01 ? "cuadrado" : w > h ? "horizontal" : "vertical"; }
+
+/* ---------------- almacenamiento de soportes ---------------- */
+const S = { soportes: [], files: [], global: lsGet("va.global") || "auto", editing: null, outFmt: lsGet("va.outFmt") || "auto" };
+// Formato de salida al adaptar o generar: el que eligió el usuario (JPG o MP4) si el proveedor lo acepta; si no, el que pida el plan
+function pickOut(fl, digital, cur, pref = S.outFmt) {
+  const ok = f => !fl.length || fl.includes(f);
+  const auto = cur && ok(cur) ? cur : ["JPG", "PNG", "WEBP"].find(ok) || (fl.includes("MP4") && digital ? "MP4" : null);
+  if (pref === "auto" || !pref || !digital) return { ext: auto, aviso: "" };
+  if (ok(pref)) return { ext: pref, aviso: "" };
+  return { ext: auto, aviso: auto ? ` Elegiste ${pref}, pero este proveedor no lo acepta; se entrega en ${auto}.` : "" };
+}
+const store = { db: null, mode: "loading" };
+function supLabel(s) { return `${s.proveedor} · ${s.nombre}`; }
+function sortSups(a) { return a.slice().sort((x, y) => (x.proveedor || "").localeCompare(y.proveedor || "", "es") || (x.nombre || "").localeCompare(y.nombre || "", "es")); }
+function setSoportes(list) { S.soportes = sortSups(list); renderAll(); }
+function localLoad() { try { return JSON.parse(lsGet("va.soportes") || "[]"); } catch { return []; } }
+function localSave() { lsSet("va.soportes", JSON.stringify(S.soportes)); }
+async function saveSup(data, id) {
+  if (store.mode === "fb") {
+    const F = store.F, col = F.collection(store.fs, FB_COL);
+    data = { ...data, editado: new Date().toISOString(), editadoPor: store.user.email };
+    if (id) await F.setDoc(F.doc(col, id), data); else await F.addDoc(col, data);
+    return;
+  }
+  if (store.mode === "db") {
+    if (id) await store.db.collection("soportes").doc(id).set(data);
+    else await store.db.collection("soportes").add(data);
+  } else {
+    if (id) S.soportes = S.soportes.map(s => s.id === id ? { ...data, id } : s);
+    else S.soportes.push({ ...data, id: "l" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) });
+    localSave(); setSoportes(S.soportes);
+  }
+}
+async function delSup(id) {
+  if (store.mode === "fb") { await store.F.deleteDoc(store.F.doc(store.fs, FB_COL, id)); return; }
+  if (store.mode === "db") await store.db.collection("soportes").doc(id).delete();
+  else { S.soportes = S.soportes.filter(s => s.id !== id); localSave(); setSoportes(S.soportes); }
+}
+function note(html) { const n = $("#storeNote"); n.replaceChildren(...html); n.hidden = !html.length; }
+/* ---------------- Firebase (versión web en GitHub) ----------------
+   Usa el mismo proyecto y los mismos usuarios que la app de Comprobación fotográfica.
+   Estos valores no son secretos: la seguridad la dan las reglas de Firestore. */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDyyzW9ds688jjVnPCUsud0HXQmKNU83B4",
+  authDomain: "beeyond-comprobacion.firebaseapp.com",
+  projectId: "beeyond-comprobacion",
+  storageBucket: "beeyond-comprobacion.firebasestorage.app",
+  messagingSenderId: "255264782571",
+  appId: "1:255264782571:web:986a45bd4988dc879266ae",
+};
+const FB_COL = "validador_soportes";
+const FB_BASE = "https://www.gstatic.com/firebasejs/10.14.1";
+async function initFirebase() {
+  const imp = u => import(u);
+  const [{ initializeApp }, A, F] = await Promise.all([imp(FB_BASE + "/firebase-app.js"), imp(FB_BASE + "/firebase-auth.js"), imp(FB_BASE + "/firebase-firestore.js")]);
+  const app = initializeApp(FIREBASE_CONFIG);
+  const auth = A.getAuth(app); auth.languageCode = "es";
+  Object.assign(store, { mode: "fb", F, A, auth, fs: F.getFirestore(app) });
+  let unsub = null;
+  A.onAuthStateChanged(auth, u => {
+    if (unsub) { unsub(); unsub = null; }
+    store.user = u;
+    $("#userBox").hidden = !u; $("#userMail").textContent = u ? u.email : "";
+    if (!u) { setSoportes([]); showLogin(); return; }
+    $("#login").hidden = true;
+    note([el("b", { text: "Cargando catálogo… " }), "conectando con el catálogo del equipo."]);
+    unsub = F.onSnapshot(F.collection(store.fs, FB_COL), snap => {
+      note([]); setSoportes(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+    }, err => {
+      note([el("b", { text: "Sin acceso al catálogo. " }), err && err.code === "permission-denied"
+        ? "Tu usuario no tiene permiso. Pide a un administrador que te dé de alta en Control › Usuarios (rol verificador o superior para editar)."
+        : "No se pudo leer: " + (err && err.message || err)]);
+    });
+  });
+}
+function showLogin(msg) {
+  const box = $("#login"); box.hidden = false;
+  const m = $("#loginMsg"); m.hidden = !msg; m.className = "msg err"; m.textContent = msg || "";
+  setTimeout(() => $("#loginMail").focus(), 0);
+}
+$("#loginForm").onsubmit = async ev => {
+  ev.preventDefault(); const b = $("#loginBtn"), m = $("#loginMsg"); b.disabled = true; m.hidden = true;
+  try { await store.A.signInWithEmailAndPassword(store.auth, $("#loginMail").value.trim(), $("#loginPass").value); $("#loginPass").value = ""; }
+  catch (err) { m.hidden = false; m.className = "msg err"; m.textContent = /invalid|wrong|user-not-found|credential/.test(err.code || "") ? "Correo o contraseña incorrectos." : err.code === "auth/too-many-requests" ? "Demasiados intentos. Espera unos minutos." : "No se pudo entrar. Revisa tu conexión."; }
+  finally { b.disabled = false; }
+};
+$("#loginReset").onclick = async () => {
+  const e = $("#loginMail").value.trim(), m = $("#loginMsg"); m.hidden = false;
+  if (!e) { m.className = "msg err"; m.textContent = "Escribe tu correo y vuelve a presionar."; return; }
+  try { await store.A.sendPasswordResetEmail(store.auth, e); m.className = "msg ok"; m.textContent = "Si el correo tiene cuenta, te llegará un enlace para crear una contraseña nueva."; }
+  catch { m.className = "msg err"; m.textContent = "No se pudo enviar el correo."; }
+};
+$("#logoutBtn").onclick = () => store.A && store.A.signOut(store.auth);
+
+(async function initStore() {
+  note([el("b", { text: "Cargando catálogo… " }), "conectando con el catálogo compartido de soportes."]);
+  let db = null;
+  await null; // deja que el resto del script se defina antes de pintar
+  try { db = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch { db = null; }
+  if (!db && !window.claude && /^https?:$/.test(location.protocol) && !/[?&]demo\b/.test(location.search)) {
+    try { await initFirebase(); return; }
+    catch (e) { console.error(e); }
+  }
+  if (!db) {
+    store.mode = "local";
+    let list = lsGet("va.soportes") ? localLoad() : null, base = false;
+    if (!list) {
+      // Versión web: el catálogo del equipo vive en soportes.json junto a la página
+      try { const r = await fetch("soportes.json", { cache: "no-cache" }); if (r.ok) { list = (await r.json()).map((x, k) => ({ ...x, id: x.id || "base-" + k })); base = true; } } catch {}
+    }
+    setSoportes(list || []);
+    note(base
+      ? [el("b", { text: "Catálogo del equipo. " }), "Los cambios que hagas se guardan en este navegador. Para que todos los vean, usa “Descargar catálogo” y súbelo al repositorio."]
+      : [el("b", { text: "Catálogo local. " }), "Los soportes que agregues se guardan en este navegador. Para compartirlos, usa “Descargar catálogo”."]);
+    $("#exportCat").hidden = false;
+    return;
+  }
+  store.db = db; store.mode = "db";
+  const timer = setTimeout(() => note([el("b", { text: "Sin conexión al catálogo. " }), "Todavía no responde; lo que ves puede no estar al día."]), 10000);
+  db.collection("soportes").onSnapshot(snap => {
+    if (!snap.metadata.fromCache) { clearTimeout(timer); note([]); }
+    setSoportes(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+  }, err => { clearTimeout(timer); note([el("b", { text: "No se pudo leer el catálogo. " }), String(err && err.message || err)]); });
+})();
+
+/* ---------------- lectura de archivos ---------------- */
+const str = (dv, o, n) => { let s = ""; for (let i = 0; i < n && o + i < dv.byteLength; i++) s += String.fromCharCode(dv.getUint8(o + i)); return s; };
+function parseTIFF(dv, b = 0) {
+  const bo = dv.getUint16(b); const le = bo === 0x4949; if (!le && bo !== 0x4D4D) return null;
+  const u16 = o => dv.getUint16(b + o, le), u32 = o => dv.getUint32(b + o, le);
+  if (u16(2) !== 42) return null;
+  const ifd = u32(4), n = u16(ifd), r = {}; let unit = 2;
+  for (let i = 0; i < n; i++) {
+    const e = ifd + 2 + i * 12, tag = u16(e), type = u16(e + 2);
+    const v = () => type === 3 ? u16(e + 8) : u32(e + 8);
+    const rat = () => { const o = u32(e + 8); const d = u32(o + 4); return d ? u32(o) / d : 0; };
+    if (tag === 256) r.w = v(); else if (tag === 257) r.h = v();
+    else if (tag === 282) r.dpiX = rat(); else if (tag === 283) r.dpiY = rat();
+    else if (tag === 296) unit = v(); else if (tag === 262) r.photo = v(); else if (tag === 277) r.spp = v();
+  }
+  if (unit === 3) { r.dpiX *= 2.54; r.dpiY *= 2.54; } else if (unit === 1) { r.dpiX = r.dpiY = 0; }
+  if (r.photo === 5) r.color = "CMYK"; else if (r.photo === 2) r.color = "RGB"; else if (r.photo === 0 || r.photo === 1) r.color = "Escala de grises";
+  return r;
+}
+function parseJPEG(dv) {
+  if (dv.getUint16(0) !== 0xFFD8) return null;
+  let o = 2; const r = {};
+  while (o + 4 <= dv.byteLength) {
+    if (dv.getUint8(o) !== 0xFF) { o++; continue; }
+    const m = dv.getUint8(o + 1);
+    if (m === 0xFF) { o++; continue; }
+    if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { o += 2; continue; }
+    if (m === 0xD9 || m === 0xDA) break;
+    const len = dv.getUint16(o + 2), s = o + 4;
+    try {
+      if (m === 0xE0 && str(dv, s, 4) === "JFIF") {
+        const u = dv.getUint8(s + 7), x = dv.getUint16(s + 8), y = dv.getUint16(s + 10);
+        if (u === 1) { r.dpiX = x; r.dpiY = y; } else if (u === 2) { r.dpiX = x * 2.54; r.dpiY = y * 2.54; }
+      } else if (m === 0xE1 && str(dv, s, 4) === "Exif" && !r.exif) {
+        const t = parseTIFF(new DataView(dv.buffer, dv.byteOffset + s + 6, Math.min(len - 8, dv.byteLength - s - 6)));
+        if (t && t.dpiX) r.exif = t;
+      } else if (m >= 0xC0 && m <= 0xCF && m !== 0xC4 && m !== 0xC8 && m !== 0xCC) {
+        r.h = dv.getUint16(s + 1); r.w = dv.getUint16(s + 3); r.comps = dv.getUint8(s + 5);
+      }
+    } catch {}
+    o += 2 + len;
+  }
+  if (r.exif) { r.dpiX = r.exif.dpiX; r.dpiY = r.exif.dpiY || r.exif.dpiX; }
+  r.color = r.comps === 4 ? "CMYK" : r.comps === 1 ? "Escala de grises" : r.comps === 3 ? "RGB" : null;
+  return r.w ? r : null;
+}
+function parsePNG(dv) {
+  if (dv.getUint32(0) !== 0x89504E47) return null;
+  const r = { w: dv.getUint32(16), h: dv.getUint32(20), color: "RGB" };
+  let o = 8;
+  while (o + 12 <= dv.byteLength) {
+    const l = dv.getUint32(o), t = str(dv, o + 4, 4);
+    if (t === "pHYs" && dv.getUint8(o + 16) === 1) { r.dpiX = dv.getUint32(o + 8) * 0.0254; r.dpiY = dv.getUint32(o + 12) * 0.0254; }
+    if (t === "IDAT" || t === "IEND") break;
+    o += 12 + l;
+  }
+  return r;
+}
+function parsePSD(dv) {
+  if (str(dv, 0, 4) !== "8BPS") return null;
+  const r = { h: dv.getUint32(14), w: dv.getUint32(18) };
+  const mode = dv.getUint16(24); r.color = { 1: "Escala de grises", 3: "RGB", 4: "CMYK" }[mode] || null;
+  try {
+    let o = 26 + 4 + dv.getUint32(26); const irLen = dv.getUint32(o); o += 4; const end = o + irLen;
+    while (o + 12 < end && o + 12 < dv.byteLength) {
+      if (str(dv, o, 4) !== "8BIM") break;
+      const id = dv.getUint16(o + 4); let nl = dv.getUint8(o + 6) + 1; if (nl % 2) nl++;
+      const p = o + 6 + nl, sz = dv.getUint32(p), d = p + 4;
+      if (id === 0x03ED) { r.dpiX = dv.getUint32(d) / 65536; r.dpiY = dv.getUint32(d + 8) / 65536; break; }
+      o = d + sz + (sz % 2);
+    }
+  } catch {}
+  return r;
+}
+function parseEPS(dv) {
+  let off = 0, len = dv.byteLength;
+  if (dv.getUint32(0) === 0xC5D0D3C6) { off = dv.getUint32(4, true); len = Math.min(dv.getUint32(8, true), dv.byteLength - off); }
+  const txt = str(dv, off, Math.min(len, 200000));
+  if (!txt.startsWith("%!")) return null;
+  const m = txt.match(/%%HiResBoundingBox:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)/) || txt.match(/%%BoundingBox:\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)/);
+  if (!m) return { vector: true };
+  const [x0, y0, x1, y1] = m.slice(1).map(Number);
+  return { vector: true, wPt: x1 - x0, hPt: y1 - y0 };
+}
+/* Respaldo sin pdf.js: lee MediaBox/TrimBox del texto del PDF cuando no están comprimidos. */
+function pdfBoxes(txt) {
+  const box = k => { const m = txt.match(new RegExp("/" + k + "\\s*\\[\\s*([-\\d.]+)\\s+([-\\d.]+)\\s+([-\\d.]+)\\s+([-\\d.]+)\\s*\\]")); return m && m.slice(1).map(Number); };
+  const b = box("CropBox") || box("MediaBox"); if (!b) return null;
+  let w = b[2] - b[0], h = b[3] - b[1];
+  const rot = txt.match(/\/Rotate\s+(-?\d+)/); if (rot && Math.abs(+rot[1]) % 180 === 90) [w, h] = [h, w];
+  const pages = (txt.match(/\/Type\s*\/Page(?!s)/g) || []).length || 1;
+  return { vector: true, wPt: w, hPt: h, pages };
+}
+let pdfjsP = null;
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("No se pudo cargar " + src)); document.head.append(s); }); }
+function pdfjs() {
+  if (!pdfjsP) {
+    const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    pdfjsP = loadScript(base + "pdf.min.js").then(() => loadScript(base + "pdf.worker.min.js")).then(() => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js"; return window.pdfjsLib;
+    });
+    pdfjsP.catch(() => { pdfjsP = null; });
+  }
+  return pdfjsP;
+}
+async function readPDF(file, entry) {
+  const lib = await pdfjs();
+  const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const page = await doc.getPage(1);
+  const vp = page.getViewport({ scale: 1 });
+  const r = { vector: true, wPt: vp.width, hPt: vp.height, pages: doc.numPages };
+  try {
+    const sc = Math.min(240 / vp.width, 180 / vp.height);
+    const v2 = page.getViewport({ scale: sc });
+    const c = document.createElement("canvas"); c.width = Math.ceil(v2.width); c.height = Math.ceil(v2.height);
+    await page.render({ canvasContext: c.getContext("2d"), viewport: v2 }).promise;
+    entry.thumb = c.toDataURL("image/png");
+  } catch {}
+  return r;
+}
+function readMedia(file, entry, kind) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    if (kind === "video") {
+      const v = document.createElement("video"); v.muted = true; v.preload = "metadata"; v.playsInline = true;
+      v.onloadedmetadata = () => {
+        const r = { w: v.videoWidth, h: v.videoHeight, dur: v.duration, color: "RGB" };
+        v.onseeked = () => { try { const c = document.createElement("canvas"); const s = Math.min(240 / r.w, 180 / r.h); c.width = r.w * s; c.height = r.h * s; c.getContext("2d").drawImage(v, 0, 0, c.width, c.height); entry.thumb = c.toDataURL("image/jpeg", .8); } catch {} res(r); renderResults(); };
+        try { v.currentTime = Math.min(0.5, (v.duration || 1) / 2); } catch { res(r); }
+        setTimeout(() => res(r), 3000);
+      };
+      v.onerror = () => rej(new Error("El navegador no puede leer este video (prueba MP4 H.264 o WEBM)."));
+      v.src = url;
+    } else {
+      const img = new Image();
+      img.onload = () => { entry.thumb = url; res({ w: img.naturalWidth, h: img.naturalHeight }); };
+      img.onerror = () => { URL.revokeObjectURL(url); res(null); };
+      img.src = url;
+    }
+  });
+}
+async function inspect(entry) {
+  const f = entry.file, ext = entry.ext;
+  let dv = new DataView(await f.slice(0, Math.min(f.size, 4 * 1024 * 1024)).arrayBuffer());
+  const head = str(dv, 0, 5);
+  if (head === "%PDF-") {
+    entry.kind = "vector";
+    try { return await readPDF(f, entry); }
+    catch (err) { const r = pdfBoxes(str(dv, 0, dv.byteLength)); if (r) return r; throw new Error("No se pudo leer el PDF: " + (err.message || err)); }
+  }
+  if (/^(MP4|MOV|WEBM)$/.test(ext) || (f.type || "").startsWith("video/")) { entry.kind = "video"; return readMedia(f, entry, "video"); }
+  const eps = (head.startsWith("%!") || dv.getUint32(0) === 0xC5D0D3C6) ? parseEPS(dv) : null;
+  if (eps) { entry.kind = "vector"; return eps; }
+  if (ext === "AI") throw new Error("Este .ai no se guardó con compatibilidad PDF. Pide que lo exporten como PDF.");
+  entry.kind = "image";
+  let r = parseJPEG(dv) || parsePNG(dv) || parsePSD(dv);
+  if (!r) { try { r = parseTIFF(dv); } catch (e) { if (e instanceof RangeError) { dv = new DataView(await f.arrayBuffer()); r = parseTIFF(dv); } else throw e; } }
+  if (/^(JPG|PNG|GIF|WEBP)$/.test(ext) || (r && r.w && !/^(TIFF|PSD)$/.test(ext))) {
+    const m = await readMedia(f, entry, "image");
+    if (!r || !r.w) r = { ...(r || {}), ...(m || {}), color: (r && r.color) || "RGB" };
+  }
+  if (!r || !r.w) throw new Error("No se reconoció el formato del archivo.");
+  return r;
+}
+let seq = 0;
+function track(entry) { inspect(entry).then(r => { entry.info = r || {}; entry.status = "listo"; }).catch(e => { entry.status = "error"; entry.err = e.message || String(e); }).finally(renderResults); }
+const SKIP = /(^|\/)(\.|__MACOSX\/|Thumbs\.db$|desktop\.ini$)/i;
+const OK_EXT = /^(JPG|PNG|TIFF|PSD|PDF|AI|EPS|GIF|WEBP|MP4|MOV|WEBM)$/;
+const MIME = { JPG: "image/jpeg", PNG: "image/png", GIF: "image/gif", WEBP: "image/webp", TIFF: "image/tiff", PDF: "application/pdf", MP4: "video/mp4", MOV: "video/quicktime", WEBM: "video/webm" };
+async function expandZip(zf) {
+  toast(`Abriendo ${zf.name}…`);
+  const JSZip = await jszip();
+  const z = await JSZip.loadAsync(zf);
+  const out = [];
+  for (const en of Object.values(z.files)) {
+    if (en.dir) continue;
+    const base = en.name.split("/").pop();
+    const ext = normFmt((base.match(/\.([^.]+)$/) || [, ""])[1]);
+    if (SKIP.test(en.name) || !OK_EXT.test(ext)) continue;
+    const blob = await en.async("blob");
+    const f = new File([blob], base, { type: MIME[ext] || "", lastModified: en.date ? en.date.getTime() : Date.now() });
+    f.relPath = zf.name.replace(/\.zip$/i, "") + "/" + en.name;
+    out.push(f);
+  }
+  if (!out.length) toast(`${zf.name} no trae artes que pueda revisar`);
+  return out;
+}
+function addFiles(list) {
+  const zips = [...list].filter(f => /\.zip$/i.test(f.name));
+  if (zips.length) {
+    list = [...list].filter(f => !zips.includes(f));
+    for (const zf of zips) expandZip(zf).then(addFiles).catch(e => toast(`No se pudo abrir ${zf.name}: ${e.message || e}`));
+  }
+  for (const file of list) {
+    const rel = file.relPath || file.webkitRelativePath || file.name;
+    if (SKIP.test(rel)) continue;
+    if ((file.relPath || file.webkitRelativePath) && !OK_EXT.test(normFmt((file.name.match(/\.([^.]+)$/) || [, ""])[1]))) continue;
+    const ext = normFmt((file.name.match(/\.([^.]+)$/) || [, ""])[1]);
+    const entry = { id: ++seq, file, name: rel, ext, sizeMB: file.size / 1048576, status: "leyendo", info: null, sel: S.global };
+    S.files.push(entry);
+    track(entry);
+  }
+  renderResults();
+}
+
+/* ---------------- plan de campaña ---------------- */
+S.plan = null;
+const allSups = () => S.plan ? S.soportes.concat(S.plan.reqs) : S.soportes;
+const findSup = id => allSups().find(x => x.id === id) || null;
+let xlsxP = null;
+const xlsxLib = () => xlsxP ||= loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js").then(() => window.XLSX).catch(e => { xlsxP = null; throw e; });
+function parseMedida(txt) {
+  const m = String(txt || "").replace(/,/g, ".").match(/(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*(px|cm|mm|m|pulg|in)?/i);
+  if (!m) return null;
+  const w = +m[1], h = +m[2]; let u = (m[3] || "").toLowerCase();
+  if (u === "pulg") u = "in";
+  if (!u) u = (Number.isInteger(w) && Number.isInteger(h) && Math.max(w, h) >= 100) ? "px" : "cm";
+  return { w, h, u };
+}
+// Una celda puede traer varias medidas para el mismo sitio, ej. "Antepecho: 2288x312 / Columna: 512x1728"
+// o "Pantalla 1: 1960x480 px  Pantalla 2: 1960x200 px" o "256x720/120x200". Cada una es un arte aparte.
+function parseMedidas(txt) {
+  const t = String(txt || "").replace(/,/g, ".");
+  const re = /(\d+(?:\.\d+)?)\s*[xX×*]\s*(\d+(?:\.\d+)?)\s*(px|cm|mm|m|pulg|in)?/gi;
+  const out = []; let m, prev = 0;
+  while ((m = re.exec(t))) {
+    const med = parseMedida(m[0]);
+    const label = t.slice(prev, m.index).replace(/[\s:;\/|\-–·]+/g, " ").replace(/^(px|cm|mm|m|y)\b/i, "").trim();
+    if (med) out.push({ ...med, label: label.length <= 40 ? label : "" });
+    prev = re.lastIndex;
+  }
+  return out;
+}
+function readPlanRows(rows, fileName) {
+  let hi = -1;
+  for (let i = 0; i < Math.min(rows.length, 25); i++) if ((rows[i] || []).some(c => /MEDIDA/i.test(String(c)))) { hi = i; break; }
+  if (hi < 0) throw new Error("No encontré una columna llamada “Medidas” en el plan.");
+  const H = rows[hi].map(c => String(c || "").trim());
+  // Título arriba de los encabezados (ej. "Zetabe_ML_Double Days 12.12"), por si no hay columna de campaña
+  const titulo = rows.slice(0, hi).flat().map(c => String(c || "").trim()).find(c => c && !/^\d+$/.test(c)) || "";
+  const col = re => H.findIndex(h => re.test(h));
+  const c = { med: col(/MEDIDA/i), prov: col(/MEDIA\s*OWNER|PROVEEDOR/i), ubi: col(/UBICACI/i), ciudad: col(/CIUDAD|PLAZA/i), venue: col(/VENUE|TIPO/i), fmt: col(/FORMATO/i), dur: col(/DURACI/i), camp: col(/CAMPA/i) };
+  const byKey = new Map(); let n = 0, sinMedida = 0, nombre = "", multi = 0;
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i] || []; const get = k => c[k] >= 0 ? String(r[c[k]] ?? "").trim() : "";
+    const meds = parseMedidas(get("med"));
+    if (!meds.length) { if (get("prov") || get("ubi")) sinMedida++; continue; }
+    n++; if (!nombre && get("camp")) nombre = get("camp");
+    if (meds.length > 1) multi++;
+    for (const [k, med] of meds.entries()) {
+    const prov = get("prov") || "Sin media owner", fmts = fmtList(get("fmt")).filter((v, k, a) => a.indexOf(v) === k).join(", ");
+    const dur = parseFloat(get("dur").replace(",", ".")) || null;
+    const key = [prov.toLowerCase(), med.w, med.h, med.u, fmts, dur].join("|");
+    if (!byKey.has(key)) byKey.set(key, { id: "plan-" + byKey.size, plan: true, proveedor: prov, nombre: `${med.w}×${med.h} ${med.u}`, tipo: med.u === "px" ? "digital" : "impreso", ancho: med.w, alto: med.h, unidad: med.u, escala: 100, formatos: fmts, duracionSeg: dur, tolerancia: 1, notas: "", ubicaciones: [] });
+    const pieza = meds.length > 1 ? (med.label || `medida ${k + 1} de ${meds.length}`) : "";
+    byKey.get(key).ubicaciones.push({ ubi: (get("ubi") || "Sin ubicación") + (pieza ? ` (${pieza})` : ""), ciudad: get("ciudad"), venue: get("venue"), pieza });
+    }
+  }
+  if (!n) throw new Error("El plan no tiene filas con medidas que pueda leer.");
+  const reqs = [...byKey.values()].sort((a, b) => a.proveedor.localeCompare(b.proveedor, "es") || b.ancho * b.alto - a.ancho * a.alto);
+  return { nombre: nombre || titulo || fileName.replace(/\.[^.]+$/, "").replace(/[_ ]*(APROBADO|NO[_ ]?MODIFICAR|FINAL|V\d+)\b/gi, "").trim(), archivo: fileName, filas: n, sinMedida, multi, reqs };
+}
+async function loadPlan(file) {
+  const btn = $("#pickPlan"); btn.disabled = true; btn.textContent = "Leyendo plan…";
+  try {
+    const X = await xlsxLib();
+    const wb = X.read(new Uint8Array(await file.arrayBuffer()), { type: "array" });
+    let plan = null, lastErr;
+    for (const name of wb.SheetNames) {
+      try { plan = readPlanRows(X.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" }), file.name); plan.hoja = name; break; } catch (e) { lastErr = e; }
+    }
+    if (!plan) throw lastErr;
+    setPlan(plan);
+    try { lsSet("va.plan", JSON.stringify(plan)); } catch {}
+    toast(`Plan cargado: ${plan.filas} ubicaciones, ${plan.reqs.length} medidas distintas`);
+  } catch (e) { toast("No se pudo leer el plan: " + (e.message || e)); }
+  finally { btn.disabled = false; btn.textContent = "Subir otro plan"; }
+}
+function setPlan(plan) {
+  if (plan && (!S.plan || S.plan.nombre !== plan.nombre || !$("#campNombre").value)) $("#campNombre").value = plan.nombre || "";
+  try { campEj(); } catch {}
+  S.plan = plan; S.global = plan ? "auto" : S.global;
+  if (plan) S.files.forEach(f => { if (!findSup(f.sel)) f.sel = "auto"; });
+  else S.files.forEach(f => { if (String(f.sel).startsWith("plan-")) f.sel = "auto"; });
+  $("#clearPlan").hidden = !plan; $("#pickPlan").textContent = plan ? "Subir otro plan" : "Subir plan de campaña";
+  renderAll();
+}
+function renderPlan() {
+  const box = $("#planBox"); box.hidden = !S.plan; if (!S.plan) return;
+  const P = S.plan;
+  $("#planTitle").textContent = P.nombre;
+  $("#planEyebrow").textContent = `Plan de campaña · ${P.archivo}`;
+  const cover = new Map(P.reqs.map(r => [r.id, { ok: [], warn: [], conv: [] }]));
+  for (const e of S.files) { const r = resultFor(e); if (!r || !r.s) continue; for (const m of r.matches || []) { const c = cover.get(m.s.id); if (c) c[m.v === "ok" ? "ok" : "warn"].push(e); } }
+  // Arte que sí llegó a la medida pero en un formato que el proveedor no acepta (ej. PNG o MP4 donde piden JPG): se puede convertir
+  for (const e of S.files) {
+    if (e.status !== "listo") continue; const d = fileDims(e); if (d.vec) continue;
+    for (const q of P.reqs) { const c = cover.get(q.id); if (q.tipo !== "digital" || c.ok.includes(e) || c.warn.includes(e)) continue;
+      if ((d.w === +q.ancho && d.h === +q.alto) || (e.kind === "video" && evenMatch(d, { W: +q.ancho, H: +q.alto }))) { const ap = adaptPlan(e, q); if (ap && ap.outExt && ap.outExt !== e.ext) c.conv.push(e); } }
+  }
+  let cub = 0, obs = 0, falta = 0; const ubiFalta = [];
+  for (const q of P.reqs) { const c = cover.get(q.id); if (c.ok.length) cub += q.ubicaciones.length; else if (c.warn.length || c.conv.length) obs += q.ubicaciones.length; else { falta += q.ubicaciones.length; ubiFalta.push(q); } }
+  const sm = $("#planSummary"); sm.replaceChildren();
+  if (cub) sm.append(el("span", { class: "count c-ok", text: `${cub} ubicaciones con arte` }));
+  if (obs) sm.append(el("span", { class: "count c-warn", text: `${obs} con observaciones` }));
+  if (falta) sm.append(el("span", { class: "count c-err", text: `${falta} sin arte` }));
+  $("#planHint").textContent = `${P.filas} ubicaciones agrupadas en ${P.reqs.length} medidas por media owner.` + (P.multi ? ` ${P.multi} ${P.multi === 1 ? "sitio pide" : "sitios piden"} más de una medida (ej. antepecho y columna); cada medida necesita su propio arte.` : "") + (P.sinMedida ? ` ${P.sinMedida} filas no traen medida y no se revisan.` : "") + (S.files.length ? "" : " Sube los artes para ver cuáles medidas ya tienen arte.");
+  const t = $("#planTable"); t.replaceChildren();
+  t.append(el("thead", null, el("tr", null, ["Media owner", "Medida", "Estado", "Formatos", "Duración", "Ubicaciones", "Artes"].map(h => el("th", { text: h })))));
+  const tb = el("tbody");
+  for (const q of P.reqs) {
+    const c = cover.get(q.id), st = c.ok.length ? "ok" : c.warn.length ? "warn" : c.conv.length ? "conv" : "err";
+    const ciudades = [...new Set(q.ubicaciones.map(u => u.ciudad).filter(Boolean))].join(", ");
+    const det = el("details", null, el("summary", { text: `${q.ubicaciones.length} ${q.ubicaciones.length === 1 ? "ubicación" : "ubicaciones"}${ciudades ? " · " + ciudades : ""}` }), el("ul", null, q.ubicaciones.map(u => el("li", { text: [u.ubi, u.venue, u.ciudad].filter(Boolean).join(" · ") }))));
+    const artesF = c.ok.concat(c.warn).concat(st === "conv" ? c.conv : []);
+    const artes = artesF.map(e => e.file.name + (c.conv.includes(e) && !c.ok.includes(e) && !c.warn.includes(e) ? ` (llegó en ${e.ext})` : ""));
+    tb.append(el("tr", { class: st === "err" ? "falta" : "" },
+      el("td", { text: q.proveedor }), el("td", { class: "num", text: q.nombre }),
+      el("td", null, el("div", { class: "acts" }, el("span", { class: "pill p-" + (st === "conv" ? "warn" : st), text: st === "ok" ? "Con arte" : st === "warn" ? "Revisar" : st === "conv" ? "Falta convertir" : "Falta arte" }), ...planActs(q, st, c))),
+      el("td", { text: q.formatos || "—" }), el("td", { class: "num", text: q.duracionSeg ? q.duracionSeg + " s" : "—" }),
+      el("td", { class: "ubis" }, det), el("td", { class: "artes" }, ...(artesF.length ? artesF.flatMap((e, k) => [k ? ", " : "", el("button", { type: "button", class: "linkbtn", title: "Ver en grande", text: artes[k], onclick: () => openViewer(e, artesF) })]) : ["—"]))));
+  }
+  t.append(tb);
+  // Aviso con un solo botón para hacer todas las medidas que faltan
+  const pend = P.reqs.filter(q => { const c = cover.get(q.id); return !c.ok.length && !c.warn.length; });
+  const conv = pend.filter(q => cover.get(q.id).conv.length), gen = pend.filter(q => !cover.get(q.id).conv.length && genSources(q).length), sin = pend.length - conv.length - gen.length;
+  const gb = $("#planGen"); gb.hidden = !S.files.length || !(conv.length + gen.length);
+  if (!gb.hidden) {
+    $("#planGenTitle").textContent = `Faltan ${pend.length} ${pend.length === 1 ? "medida" : "medidas"}. La app puede hacer ${conv.length + gen.length}.`;
+    $("#planGenHint").textContent = [conv.length ? `${conv.length} ya tienen arte pero en un formato que el proveedor no acepta; se convierten.` : "", gen.length ? `${gen.length} se hacen a partir del arte que mejor se parece; revísalas después, dicen “Generado”.` : "", gen.some(q => genSources(q)[0].lejos) ? `De esas, ${gen.filter(q => genSources(q)[0].lejos).length} no tienen ningún arte con proporción parecida: el arte entra completo y las orillas se rellenan; revísalas con cuidado.` : "", sin ? `${sin} no tienen ningún arte parecido; pídelas a la agencia.` : ""].filter(Boolean).join(" ");
+    const b = $("#planGenAll"); if (!b.disabled) b.textContent = conv.length + gen.length === 1 ? "Hacer la que falta" : `Hacer las ${conv.length + gen.length} que faltan`;
+    b.onclick = async () => {
+      b.disabled = true; let n = 0; const tot = conv.length + gen.length;
+      try {
+        for (const q of conv) { b.textContent = `Haciendo ${++n} de ${tot}…`; const e = cover.get(q.id).conv[0]; const ap = adaptPlan(e, q); if (ap && S.files.includes(e)) { try { await runAdapt(e, ap); } catch (err) { console.error(err); } } }
+        for (const q of gen) { b.textContent = `Haciendo ${++n} de ${tot}…`; await generateOne(q); }
+      } finally { b.disabled = false; renderResults(); }
+      toast(`Listo: ${n} ${n === 1 ? "medida hecha" : "medidas hechas"}. Revisa las que dicen “Generado”.`);
+    };
+  }
+}
+
+/* ---------------- evaluación ---------------- */
+const evenMatch = (d, sp) => (sp.W % 2 || sp.H % 2) && d.w === sp.W + sp.W % 2 && d.h === sp.H + sp.H % 2;
+function specOf(s) {
+  const esc = (+s.escala || 100) / 100, tol = s.tolerancia === "" || s.tolerancia == null ? 1 : +s.tolerancia;
+  if (s.tipo === "digital") return { digital: true, W: +s.ancho, H: +s.alto, tol };
+  const Wn = toCm(s.ancho, s.unidad), Hn = toCm(s.alto, s.unidad), sb = toCm(s.sangrado || 0, s.unidad);
+  return { digital: false, esc, tol, Wn, Hn, sb, W: Wn + 2 * sb, H: Hn + 2 * sb, fW: (Wn + 2 * sb) * esc, fH: (Hn + 2 * sb) * esc, fWn: Wn * esc, fHn: Hn * esc };
+}
+function fileDims(e) {
+  const i = e.info || {};
+  if (i.wPt) return { vec: true, wCm: i.wPt / 72 * 2.54, hCm: i.hPt / 72 * 2.54 };
+  return { vec: false, w: i.w, h: i.h };
+}
+function compatible(e, s) { if (e.kind === "video") return s.tipo === "digital"; if (e.kind === "vector") return s.tipo !== "digital"; return true; }
+function matchScore(e, s) {
+  const d = fileDims(e), sp = specOf(s); if (!compatible(e, s)) return Infinity;
+  const r = d.vec ? d.wCm / d.hCm : d.w / d.h;
+  if (!isFinite(r) || !sp.W || !sp.H) return Infinity;
+  if (sp.digital) return pct(r, sp.W / sp.H) + (d.w === sp.W && d.h === sp.H ? 0 : 0.05);
+  let sc = Math.min(pct(r, sp.W / sp.H), sp.sb ? pct(r, sp.Wn / sp.Hn) + 0.2 : Infinity);
+  if (d.vec) sc += Math.min(pct(d.wCm, sp.fW), pct(d.wCm, sp.fWn)) / 100;
+  return sc;
+}
+function candidates() { return S.plan ? S.plan.reqs : S.soportes; }
+function autoPick(e) {
+  let best = null, bs = Infinity;
+  for (const s of candidates()) { const sc = matchScore(e, s); if (sc < bs) { bs = sc; best = s; } }
+  return bs <= (S.plan ? 15 : 3) ? best : null;
+}
+function evaluate(e, s) {
+  const C = [], add = (l, t) => C.push({ l, t });
+  const sp = specOf(s), d = fileDims(e), i = e.info || {};
+  let expected = "", detected = "";
+  if (d.vec) detected = `${nf(d.wCm)} × ${nf(d.hCm)} cm (vector/PDF${i.pages > 1 ? `, ${i.pages} páginas` : ""})`;
+  else detected = `${i.w} × ${i.h} px` + (i.dur ? ` · ${nf(i.dur)} s` : "");
+
+  if (sp.digital) {
+    expected = `${sp.W} × ${sp.H} px` + (s.duracionSeg ? ` · ${s.duracionSeg} s` : "");
+    if (d.vec) add("err", "Para pantalla se necesita un archivo en píxeles (JPG, PNG o video), no un PDF o vector.");
+    else if (d.w === sp.W && d.h === sp.H) add("ok", `Medida exacta: ${d.w} × ${d.h} px.`);
+    else if (e.kind === "video" && evenMatch(d, sp)) add("warn", `Mide ${d.w} × ${d.h} px, 1 px más que la pantalla (${sp.W} × ${sp.H}). El MP4 estándar (H.264) no admite medidas impares, por eso se redondea. Va en el ZIP con una nota; si el proveedor es estricto, confírmalo con él.`);
+    else if (d.w === sp.H && d.h === sp.W) add("err", `Orientación invertida: el arte es ${orient(d.w, d.h)} y la pantalla es ${orient(sp.W, sp.H)}.`);
+    else if (near(d.w / d.h, sp.W / sp.H, Math.max(sp.tol, 0.2))) {
+      if (d.w > sp.W) add("warn", `Proporción correcta pero mide ${d.w} × ${d.h} px. La pantalla pide ${sp.W} × ${sp.H}; se puede reducir sin deformar.`);
+      else add("err", `Proporción correcta pero es más chico (${d.w} × ${d.h} px). Se vería pixeleado; se necesitan ${sp.W} × ${sp.H} px.`);
+    } else add("err", `Medida incorrecta: ${d.w} × ${d.h} px. La pantalla pide ${sp.W} × ${sp.H} px (diferencia de proporción ${nf(pct(d.w / d.h, sp.W / sp.H))} %).`);
+    if (s.duracionSeg && e.kind === "video") {
+      if (Math.abs(i.dur - s.duracionSeg) <= 0.5) add("ok", `Duración ${nf(i.dur)} s.`);
+      else add("err", `Dura ${nf(i.dur)} s y el spot debe durar ${s.duracionSeg} s.`);
+    } else if (s.duracionSeg && e.kind !== "video") add("info", `El soporte pide spots de ${s.duracionSeg} s; este archivo es una imagen fija. Confirma con el proveedor si la acepta.`);
+  } else {
+    const real = `${nf(sp.W)} × ${nf(sp.H)} cm`;
+    expected = `${nf(sp.fW)} × ${nf(sp.fH)} cm` + (sp.esc !== 1 ? ` (al ${nf(sp.esc * 100, 2)} % de ${real})` : "") + (sp.sb ? ` · incluye ${nf(sp.sb)} cm de sangrado por lado` : "");
+    const rb = sp.W / sp.H, rn = sp.Wn / sp.Hn;
+    if (e.kind === "video") add("err", "Este soporte es impreso; se recibió un video.");
+    else if (d.vec) {
+      const m = (w, h, W, H) => near(w, W, sp.tol) && near(h, H, sp.tol);
+      const r = d.wCm / d.hCm;
+      if (m(d.wCm, d.hCm, sp.fW, sp.fH)) add("ok", `Medida correcta: ${nf(d.wCm)} × ${nf(d.hCm)} cm.`);
+      else if (sp.sb && m(d.wCm, d.hCm, sp.fWn, sp.fHn)) add("warn", `Mide el área visible (${nf(d.wCm)} × ${nf(d.hCm)} cm) pero no trae sangrado. Faltan ${nf(sp.sb * sp.esc)} cm por lado en el archivo.`);
+      else if (m(d.wCm, d.hCm, sp.fH, sp.fW) || (sp.sb && m(d.wCm, d.hCm, sp.fHn, sp.fWn))) add("err", `Orientación invertida: el arte es ${orient(d.wCm, d.hCm)} y el soporte es ${orient(sp.W, sp.H)}.`);
+      else if (near(r, rb, sp.tol) || (sp.sb && near(r, rn, sp.tol))) {
+        const base = near(r, rb, sp.tol) ? sp.W : sp.Wn;
+        add("err", `La proporción es correcta pero mide ${nf(d.wCm)} × ${nf(d.hCm)} cm: está al ${nf(d.wCm / base * 100, 2)} % del tamaño real y el proveedor lo pide al ${nf(sp.esc * 100, 2)} %.`);
+      } else add("err", `Medida incorrecta: ${nf(d.wCm)} × ${nf(d.hCm)} cm. Se esperaba ${nf(sp.fW)} × ${nf(sp.fH)} cm (diferencia de proporción ${nf(pct(r, rb))} %).`);
+      if (i.pages > 1) add("warn", `El PDF tiene ${i.pages} páginas; solo se revisó la primera.`);
+      if (sp.dpiMin) add("info", `En PDF o vector no se puede medir aquí la resolución de las fotos internas. Revísala en el preflight de Acrobat (mínimo ${s.dpiMin} dpi a esta escala).`);
+    } else {
+      const r = d.w / d.h;
+      if (near(r, rb, sp.tol)) add("ok", `Proporción correcta${sp.sb ? " con sangrado" : ""} (${nf(r, 3)}).`);
+      else if (sp.sb && near(r, rn, sp.tol)) add("warn", `La proporción coincide con el área visible, sin sangrado. Pide que agreguen ${nf(sp.sb)} cm por lado (a tamaño real).`);
+      else if (near(r, 1 / rb, sp.tol) || (sp.sb && near(r, 1 / rn, sp.tol))) add("err", `Orientación invertida: el arte es ${orient(d.w, d.h)} y el soporte es ${orient(sp.W, sp.H)}.`);
+      else add("err", `La proporción no coincide: el arte es ${nf(r, 3)} y el soporte pide ${nf(rb, 3)} (diferencia ${nf(pct(r, rb))} %). Se deformaría o quedaría cortado.`);
+      const eff = Math.min(d.w / (sp.fW / 2.54), d.h / (sp.fH / 2.54));
+      if (sp.esc !== 1 || s.dpiMin) {
+        if (s.dpiMin) {
+          const needW = Math.ceil(sp.fW / 2.54 * s.dpiMin), needH = Math.ceil(sp.fH / 2.54 * s.dpiMin);
+          if (eff + 0.5 >= +s.dpiMin) add("ok", `Resolución suficiente: ${nf(eff, 0)} dpi a ${nf(sp.fW)} × ${nf(sp.fH)} cm (mínimo ${s.dpiMin}).`);
+          else add("err", `Resolución insuficiente: ${nf(eff, 0)} dpi a ${nf(sp.fW)} × ${nf(sp.fH)} cm. Con ${s.dpiMin} dpi se necesitan al menos ${needW} × ${needH} px.`);
+        } else add("info", `Resolución efectiva: ${nf(eff, 0)} dpi a ${nf(sp.fW)} × ${nf(sp.fH)} cm.`);
+      } else add("info", `Resolución efectiva: ${nf(eff, 0)} dpi a ${nf(sp.fW)} × ${nf(sp.fH)} cm.`);
+      if (i.dpiX) {
+        const wc = d.w / i.dpiX * 2.54, hc = d.h / (i.dpiY || i.dpiX) * 2.54;
+        if (near(wc, sp.fW, Math.max(sp.tol, 1)) && near(hc, sp.fH, Math.max(sp.tol, 1))) add("ok", `Medida guardada en el archivo: ${nf(wc)} × ${nf(hc)} cm a ${nf(i.dpiX, 0)} dpi.`);
+        else add("info", `El archivo está guardado a ${nf(i.dpiX, 0)} dpi, lo que da ${nf(wc)} × ${nf(hc)} cm. Con los mismos píxeles basta poner ${nf(eff, 0)} dpi (sin remuestrear) para que mida ${nf(sp.fW)} × ${nf(sp.fH)} cm.`);
+      }
+    }
+    if (s.color && i.color && e.kind !== "video") {
+      if (i.color === s.color) add("ok", `Modo de color ${i.color}.`);
+      else add("warn", `El soporte pide ${s.color} y el archivo está en ${i.color}.`);
+    } else if (s.color && !i.color && e.kind !== "video") add("info", `No se pudo leer el modo de color; el soporte pide ${s.color}.`);
+  }
+  const fl = fmtList(s.formatos);
+  if (fl.length) { if (fl.includes(e.ext)) add("ok", `Formato ${e.ext} aceptado.`); else add("err", `Formato ${e.ext || "desconocido"} no aceptado. Acepta: ${fl.join(", ")}.`); }
+  if (+s.pesoMaxMB) { if (e.sizeMB <= +s.pesoMaxMB) add("ok", `Peso ${nf(e.sizeMB, 2)} MB (máximo ${s.pesoMaxMB}).`); else add("err", `Pesa ${nf(e.sizeMB, 2)} MB y el máximo es ${s.pesoMaxMB} MB.`); }
+  if (s.notas) add("info", `Nota del proveedor: ${s.notas}`);
+  const v = C.some(c => c.l === "err") ? "err" : C.some(c => c.l === "warn") ? "warn" : "ok";
+  return { v, checks: C, expected, detected };
+}
+const VLABEL = { ok: "Cumple", warn: "Revisar", err: "No cumple" };
+function resultFor(e) {
+  if (e.status !== "listo") return null;
+  let s = null, auto = false;
+  let matches = [];
+  if (e.sel === "auto") {
+    auto = true;
+    // Todas las medidas que el arte cumple (un mismo arte puede servir a varios media owners)
+    // Un arte cuenta para un soporte solo si no tiene errores y, en pantallas, si trae la medida exacta en píxeles
+    // (uno de 1152×675 no debe irse a una pantalla de 768×448 solo porque la proporción se parece).
+    const dd = fileDims(e);
+    matches = candidates().filter(c => compatible(e, c)).map(c => ({ s: c, ...evaluate(e, c) }))
+      .filter(m => m.v !== "err" && (m.s.tipo !== "digital" || (dd.w === +m.s.ancho && dd.h === +m.s.alto) || (e.kind === "video" && evenMatch(dd, { W: +m.s.ancho, H: +m.s.alto }))))
+      .sort((a, b) => (a.v === "ok" ? 0 : 1) - (b.v === "ok" ? 0 : 1) || matchScore(e, a.s) - matchScore(e, b.s));
+    s = matches.length ? matches[0].s : autoPick(e);
+  } else { s = findSup(e.sel); }
+  const fuente = S.plan ? "del plan" : "del catálogo";
+  if (!s) return { v: "err", s: null, auto, matches: [], checks: [{ l: "err", t: candidates().length ? (auto ? `Ninguna medida ${fuente} se parece a este arte. Elige el soporte a mano para ver qué falla.` : "El soporte elegido ya no existe.") : "Todavía no hay soportes en el catálogo." }], expected: "", detected: fileDims(e).vec ? "" : `${e.info.w} × ${e.info.h} px` };
+  const r = { ...evaluate(e, s), s, auto };
+  if (!auto) matches = r.v !== "err" ? [{ s, v: r.v }] : [];
+  r.matches = matches;
+  r.otros = matches.filter(m => m.s.id !== s.id);
+  return r;
+}
+
+/* ---------------- adaptar (solo ajustes seguros) ---------------- */
+const RASTER_OUT = { JPG: "image/jpeg", PNG: "image/png", WEBP: "image/webp" };
+function adaptPlan(e, s) {
+  if (!s || e.status !== "listo" || e.adaptado) return null;
+  const sp = specOf(s), d = fileDims(e), i = e.info || {};
+  // Formato: si el proveedor no acepta el del arte, se convierte a uno que sí acepte (JPG, PNG o WEBP)
+  const fl = fmtList(s.formatos);
+  const isVid = e.kind === "video" && VID_EXT.test(e.ext);
+  const decodable = (e.kind === "image" && /^(JPG|PNG|WEBP|GIF)$/.test(e.ext)) || (isVid && sp.digital);
+  // Un video en formato que el proveedor no acepta (MOV, WEBM) se pasa a MP4 si lo acepta; si no, a imagen
+  const cur = isVid && fl.length && !fl.includes(e.ext) && fl.includes("MP4") ? "MP4" : e.ext;
+  const po = pickOut(fl, sp.digital && decodable, cur), outExt = po.ext, fmtOk = outExt === e.ext;
+  const durV = +s.duracionSeg || 10;
+  const convNota = isVid && outExt === "MP4" ? (fmtOk ? " El video se vuelve a codificar completo, sin audio." : ` Se pasa de ${e.ext} a MP4, sin audio.`)
+    : isVid && outExt ? ` Se toma el último cuadro del video como imagen ${outExt}. Si quieres otro momento del video, usa "Generar desde otro arte".`
+    : !fmtOk && outExt === "MP4" ? ` Se crea un video MP4 de ${durV} s con la imagen fija (sin audio).`
+    : !fmtOk && outExt ? ` Se convierte de ${e.ext} a ${outExt}${outExt === "JPG" && e.ext !== "JPG" ? " (si tiene fondo transparente, queda en blanco)" : ""}.` : "";
+  const convNotaF = convNota + po.aviso;
+  const enFmt = outExt === "MP4" ? (isVid ? " en MP4" : ` en MP4 (${durV} s)`) : ` en ${outExt}`;
+  if (sp.digital) {
+    if (d.vec || !decodable || !outExt || (!RASTER_OUT[outExt] && outExt !== "MP4")) return null;
+    const sizeOk = d.w === sp.W && d.h === sp.H;
+    if (sizeOk && fmtOk) return null;
+    if (!near(d.w / d.h, sp.W / sp.H, Math.max(sp.tol, 0.2))) return fmtOk ? null : { tipo: "resize", aviso: po.aviso, W: d.w, H: d.h, outExt, dur: durV, label: `Convertir a ${outExt}`, nota: `Solo cambia el formato; la medida sigue sin coincidir.${convNotaF}` };
+    if (sizeOk) return { tipo: "resize", aviso: po.aviso, W: d.w, H: d.h, outExt, dur: durV, label: outExt === "MP4" && !isVid ? `Convertir a MP4 (${durV} s)` : `Convertir a ${outExt}`, nota: `Misma medida y mismo contenido.${convNotaF}` };
+    const up = d.w < sp.W;
+    return { tipo: "resize", aviso: po.aviso, W: sp.W, H: sp.H, outExt, dur: durV, label: `Adaptar a ${sp.W}×${sp.H} px${fmtOk ? "" : enFmt}`, nota: (up ? `Se agranda ${nf(sp.W / d.w * 100, 0)} %; revisa que no se vea pixeleado.` : "Se reduce de tamaño sin deformar ni mover nada.") + convNotaF };
+  }
+  if (d.vec) {
+    if (e.ext !== "PDF") return null;
+    const r = d.wCm / d.hCm;
+    if (!near(r, sp.W / sp.H, sp.tol)) return null;
+    if (near(d.wCm, sp.fW, sp.tol) && near(d.hCm, sp.fH, sp.tol)) return null;
+    return { tipo: "pdfscale", f: sp.fW / d.wCm, label: `Escalar PDF a ${nf(sp.fW)} × ${nf(sp.fH)} cm`, nota: "Escala la página completa; vectores, textos y color quedan igual." };
+  }
+  const effAll = Math.min(d.w / (sp.fW / 2.54), d.h / (sp.fH / 2.54));
+  if (!fmtOk && decodable && outExt && s.color !== "CMYK" && i.color !== "CMYK") {
+    const dpiC = Math.round(effAll);
+    return { tipo: "resize", W: d.w, H: d.h, outExt, dpi: near(d.w / d.h, sp.W / sp.H, sp.tol) ? dpiC : null, label: `Convertir a ${outExt}`, nota: `Mismos píxeles, queda en RGB.${convNotaF}` };
+  }
+  if (e.kind !== "image" || !/^(JPG|PNG|TIFF)$/.test(e.ext)) return null;
+  if (!near(d.w / d.h, sp.W / sp.H, sp.tol)) return null;
+  const eff = effAll;
+  if (s.dpiMin && eff + 0.5 < +s.dpiMin) return null;
+  if (i.dpiX && near(i.dpiX, eff, 1)) return null;
+  if (e.ext === "TIFF" && !i.dpiX) return null;
+  const dpi = e.ext === "JPG" ? Math.round(eff) : Math.round(eff * 100) / 100;
+  return { tipo: "dpi", dpi, label: `Ajustar a ${nf(dpi, 2)} dpi`, nota: `Solo cambia el dato de resolución para que mida ${nf(sp.fW)} × ${nf(sp.fH)} cm. Los píxeles y el color (${i.color || "original"}) no se tocan.` };
+}
+function patchTiffRes(dv, dpi) {
+  const le = dv.getUint16(0) === 0x4949, u16 = o => dv.getUint16(o, le), u32 = o => dv.getUint32(o, le);
+  if (u16(2) !== 42) return false;
+  const ifd = u32(4), n = u16(ifd); let ok = false;
+  for (let k = 0; k < n; k++) {
+    const e = ifd + 2 + k * 12, tag = u16(e);
+    if ((tag === 282 || tag === 283) && u16(e + 2) === 5) { const off = u32(e + 8); dv.setUint32(off, Math.round(dpi * 1000), le); dv.setUint32(off + 4, 1000, le); ok = true; }
+    if (tag === 296 && u16(e + 2) === 3) dv.setUint16(e + 8, 2, le);
+  }
+  return ok;
+}
+function setDpiJPEG(buf, dpi) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), D = Math.round(dpi); let o = 2, jfif = false;
+  while (o + 4 <= dv.byteLength) {
+    if (dv.getUint8(o) !== 0xFF) { o++; continue; }
+    const m = dv.getUint8(o + 1);
+    if (m === 0xFF) { o++; continue; }
+    if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { o += 2; continue; }
+    if (m === 0xD9 || m === 0xDA) break;
+    const len = dv.getUint16(o + 2), s = o + 4;
+    if (m === 0xE0 && str(dv, s, 4) === "JFIF") { dv.setUint8(s + 7, 1); dv.setUint16(s + 8, D); dv.setUint16(s + 10, D); jfif = true; }
+    if (m === 0xE1 && str(dv, s, 4) === "Exif") { try { patchTiffRes(new DataView(buf.buffer, buf.byteOffset + s + 6, len - 8), D); } catch {} }
+    o += 2 + len;
+  }
+  if (jfif) return buf;
+  const app0 = new Uint8Array([0xFF, 0xE0, 0, 16, 0x4A, 0x46, 0x49, 0x46, 0, 1, 1, 1, D >> 8, D & 255, D >> 8, D & 255, 0, 0]);
+  const out = new Uint8Array(buf.length + app0.length); out.set(buf.subarray(0, 2)); out.set(app0, 2); out.set(buf.subarray(2), 2 + app0.length);
+  return out;
+}
+let CRC_T; function crc32(bytes) { if (!CRC_T) { CRC_T = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC_T[n] = c >>> 0; } } let c = 0xFFFFFFFF; for (const b of bytes) c = CRC_T[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function setDpiPNG(buf, dpi) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength), parts = [buf.subarray(0, 33)];
+  const ppm = Math.round(dpi / 0.0254), ch = new Uint8Array(21), cv = new DataView(ch.buffer);
+  cv.setUint32(0, 9); ch.set([0x70, 0x48, 0x59, 0x73], 4); cv.setUint32(8, ppm); cv.setUint32(12, ppm); ch[16] = 1; cv.setUint32(17, crc32(ch.subarray(4, 17)));
+  parts.push(ch);
+  let o = 33;
+  while (o + 12 <= dv.byteLength) { const l = dv.getUint32(o), t = str(dv, o + 4, 4); if (t !== "pHYs") parts.push(buf.subarray(o, o + 12 + l)); o += 12 + l; if (t === "IEND") break; }
+  const out = new Uint8Array(parts.reduce((a, p) => a + p.length, 0)); let k = 0; for (const p of parts) { out.set(p, k); k += p.length; }
+  return out;
+}
+function setDpiTIFF(buf, dpi) { if (!patchTiffRes(new DataView(buf.buffer, buf.byteOffset, buf.byteLength), dpi)) throw new Error("El TIFF no trae un dato de resolución que se pueda ajustar."); return buf; }
+async function resizeImage(file, W, H, ext, dur) {
+  if (ext === "MP4") { const c = await drawResized(file, W, H); return encodeStillMP4(c, dur || 10); }
+  const c = await drawResized(file, W, H, ext);
+  return new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error("No se pudo generar la imagen.")), RASTER_OUT[ext], 0.95));
+}
+async function drawResized(file, W, H, ext) {
+  let bmp; try { bmp = await createImageBitmap(file, { resizeWidth: W, resizeHeight: H, resizeQuality: "high" }); } catch { bmp = await createImageBitmap(file); }
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high";
+  if (ext === "JPG") { g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H); }
+  if (ext !== "JPG" && ext !== "PNG" && ext !== "WEBP") { g.fillStyle = "#000000"; g.fillRect(0, 0, W, H); }
+  g.drawImage(bmp, 0, 0, W, H);
+  return c;
+}
+/* MP4 (H.264) con una imagen fija, hecho en el navegador con WebCodecs */
+let muxP = null;
+const mp4mux = () => muxP ||= loadScript("https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js").then(() => window.Mp4Muxer).catch(e => { muxP = null; throw e; });
+// Escritor MP4: recibe cuadros (canvas) y arma el archivo. H.264 solo admite medidas pares:
+// si la pantalla es impar (ej. 1152×675) el video sale 1 px más grande (1152×676)
+async function mp4Writer(w, h, fps = 30) {
+  if (!window.VideoEncoder || !window.VideoFrame) throw new Error("Este navegador no puede crear videos MP4. Usa Chrome o Edge actualizados.");
+  const W = w + w % 2, H = h + h % 2;
+  let pad = null;
+  if (W !== w || H !== h) { pad = document.createElement("canvas"); pad.width = W; pad.height = H; }
+  let config = null;
+  for (const codec of ["avc1.640033", "avc1.640034", "avc1.4d0033", "avc1.42003e"]) {
+    const c = { codec, width: W, height: H, bitrate: Math.min(16e6, Math.max(2e6, W * H * 2)), framerate: fps, avc: { format: "avc" } };
+    try { if ((await VideoEncoder.isConfigSupported(c)).supported) { config = c; break; } } catch {}
+  }
+  if (!config) throw new Error(`Este navegador no puede crear un MP4 de ${W}×${H}. Prueba en Chrome o Edge actualizados.`);
+  const M = await mp4mux();
+  const target = new M.ArrayBufferTarget();
+  const muxer = new M.Muxer({ target, video: { codec: "avc", width: W, height: H, frameRate: fps }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+  let fail = null;
+  const enc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: e => { fail = e; } });
+  enc.configure(config);
+  return {
+    add(canvas, ts, dur, key) {
+      if (fail) throw fail;
+      let src = canvas;
+      if (pad) { const g = pad.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(canvas, 0, 0, W, H); src = pad; }
+      const fr = new VideoFrame(src, { timestamp: Math.round(ts), duration: Math.round(dur) });
+      enc.encode(fr, { keyFrame: key }); fr.close();
+    },
+    async wait() { while (enc.encodeQueueSize > 20) await new Promise(r => setTimeout(r, 5)); if (fail) throw fail; },
+    async finish() {
+      await enc.flush(); enc.close();
+      if (fail) throw fail;
+      muxer.finalize();
+      return new Blob([target.buffer], { type: "video/mp4" });
+    },
+  };
+}
+/* MP4 (H.264) con una imagen fija, hecho en el navegador con WebCodecs */
+async function encodeStillMP4(canvas, seconds, fps = 30) {
+  const wr = await mp4Writer(canvas.width, canvas.height, fps);
+  const total = Math.round(seconds * fps), dt = 1e6 / fps;
+  for (let i = 0; i < total; i++) { wr.add(canvas, i * dt, dt, i % fps === 0); await wr.wait(); }
+  return wr.finish();
+}
+/* Videos de origen: abrir, sacar un cuadro y volver a codificar a otra medida (sin audio) */
+const VID_EXT = /^(MP4|MOV|M4V|WEBM)$/;
+function openVideo(file) {
+  return new Promise((res, rej) => {
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.preload = "auto";
+    v.onloadeddata = () => res(v);
+    v.onerror = () => rej(new Error("El navegador no puede leer este video (prueba MP4 H.264)."));
+    v.src = URL.createObjectURL(file);
+  });
+}
+// t = segundo del video; sin t se usa el último cuadro (donde suele ir el cierre con marca y legales)
+async function videoFrame(file, t) {
+  const v = await openVideo(file);
+  const end = Math.max(0, (v.duration || 0) - 0.1), tt = t == null ? end : Math.min(Math.max(0, t), end);
+  if (Math.abs(v.currentTime - tt) > 0.01) await new Promise(r => { v.onseeked = r; v.currentTime = tt; setTimeout(r, 5000); });
+  const b = await createImageBitmap(v); URL.revokeObjectURL(v.src); v.removeAttribute("src"); v.load();
+  return b;
+}
+async function encodeVideoMP4(file, W, H, draw, onProg) {
+  const v = await openVideo(file);
+  if (!v.requestVideoFrameCallback) throw new Error("Este navegador no puede convertir videos. Usa Chrome o Edge actualizados.");
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const wr = await mp4Writer(W, H, 30);
+  let last = -1, lastKey = -1e9, err = null;
+  try {
+    await new Promise((res, rej) => {
+      const step = (now, meta) => {
+        if (err) return;
+        if (!v.ended) v.requestVideoFrameCallback(step);
+        const t = meta.mediaTime; if (t <= last) return; last = t;
+        try { draw(c, v); const key = t - lastKey >= 1; if (key) lastKey = t; wr.add(c, t * 1e6, 1e6 / 30, key); } catch (e) { err = e; rej(e); }
+        if (onProg && v.duration) onProg(t / v.duration);
+      };
+      v.requestVideoFrameCallback(step);
+      v.onended = () => setTimeout(res, 150);
+      v.onerror = () => rej(new Error("No se pudo reproducir el video."));
+      v.play().catch(rej);
+    });
+  } finally { v.pause(); URL.revokeObjectURL(v.src); }
+  if (err) throw err;
+  return wr.finish();
+}
+async function videoStill(file, W, H, ext, t, draw) {
+  const b = await videoFrame(file, t);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  if (draw) draw(c, b); else g.drawImage(b, 0, 0, W, H);
+  return new Promise(res => c.toBlob(res, RASTER_OUT[ext] || "image/jpeg", 0.95));
+}
+let pdflibP = null;
+const pdflib = () => pdflibP ||= loadScript("https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js").then(() => window.PDFLib).catch(e => { pdflibP = null; throw e; });
+async function scalePDF(buf, f) {
+  const L = await pdflib();
+  const doc = await L.PDFDocument.load(buf, { ignoreEncryption: true, updateMetadata: false });
+  for (const pg of doc.getPages()) pg.scale(f, f);
+  return doc.save({ useObjectStreams: false });
+}
+// Se adapta si no cumple, o si cumple pero el usuario pidió otro formato (JPG o MP4) y el proveedor lo acepta
+function wantsAdapt(e, r) {
+  if (e.adaptado || e.generado && r.v === "ok") return null;
+  const ap = adaptPlan(e, r.s);
+  return ap && (r.v !== "ok" || (S.outFmt !== "auto" && ap.outExt && ap.outExt !== e.ext)) ? ap : null;
+}
+async function runAdapt(e, plan, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Adaptando…"; }
+  try {
+    let blob;
+    const ext = plan.outExt || e.ext;
+    if (plan.tipo === "resize" && e.kind === "video") {
+      if (ext === "MP4") blob = await encodeVideoMP4(e.file, plan.W, plan.H, (c, v) => c.getContext("2d").drawImage(v, 0, 0, c.width, c.height), btn ? f => { btn.textContent = `Convirtiendo video… ${Math.round(f * 100)} %`; } : null);
+      else blob = await videoStill(e.file, plan.W, plan.H, ext);
+    } else if (plan.tipo === "resize") {
+      if (ext === "MP4" && btn) btn.textContent = "Creando video…";
+      blob = await resizeImage(e.file, plan.W, plan.H, ext, plan.dur);
+      if (plan.dpi && (ext === "JPG" || ext === "PNG")) { const b = new Uint8Array(await blob.arrayBuffer()); blob = new Blob([ext === "JPG" ? setDpiJPEG(b, plan.dpi) : setDpiPNG(b, plan.dpi)]); }
+    }
+    else {
+      const buf = new Uint8Array(await e.file.arrayBuffer());
+      if (plan.tipo === "dpi") blob = new Blob([e.ext === "JPG" ? setDpiJPEG(buf, plan.dpi) : e.ext === "PNG" ? setDpiPNG(buf, plan.dpi) : setDpiTIFF(buf, plan.dpi)]);
+      else blob = new Blob([await scalePDF(buf, plan.f)]);
+    }
+    const nm = e.file.name.replace(/\.[^.]+$/, "") + "_adaptado." + (ext === "JPG" ? "jpg" : ext.toLowerCase());
+    const f = new File([blob], nm, { type: MIME[ext] || "" });
+    const ne = { id: ++seq, file: f, name: e.name.replace(/[^/]*$/, nm), ext, sizeMB: f.size / 1048576, status: "leyendo", info: null, sel: e.sel, original: e, adaptado: `Adaptado por la app: ${plan.label.toLowerCase()}.${plan.aviso || ""}` };
+    // Si el original también le sirve a un soporte que no acepta el formato nuevo, se conserva junto al convertido
+    const ro = resultFor(e), keep = ext !== e.ext && ro && (ro.matches || []).some(m => { const f = fmtList(m.s.formatos); return f.length && !f.includes(ext); });
+    const k = S.files.indexOf(e); if (k >= 0 && !keep) S.files.splice(k, 1, ne); else S.files.push(ne);
+    track(ne); renderResults();
+  } catch (err) { toast("No se pudo adaptar: " + (err.message || err)); if (btn) { btn.disabled = false; btn.textContent = plan.label; } }
+}
+/* ---------------- generar arte para una medida que falta ----------------
+   Toma un arte de proporción parecida y lo acomoda a la medida: recortando parejo las orillas
+   o metiéndolo completo y rellenando las orillas con el color de su borde. Siempre con vista previa. */
+function genSources(q) {
+  if (q.tipo !== "digital") return [];
+  const r = q.ancho / q.alto;
+  // Nunca se genera a partir de otro arte generado: siempre desde un arte de la agencia
+  // Si un arte se adaptó (por ejemplo, se convirtió a MP4), se usa su original de la agencia, que es una imagen
+  const raster = e => e && e.status === "listo" && !e.generado && ((e.kind === "image" && /^(JPG|PNG|WEBP|GIF)$/.test(e.ext)) || (e.kind === "video" && VID_EXT.test(e.ext))) && e.info && e.info.w;
+  const pool = [...new Set(S.files.map(e => raster(e.original) ? e.original : raster(e) ? e : null).filter(Boolean))];
+  const all = pool.filter(e => !(e.info.w === q.ancho && e.info.h === q.alto))
+    .map(e => {
+      const diff = pct(e.info.w / e.info.h, r);
+      // escala necesaria si se recorta (cover): >1 significa que habría que agrandarlo
+      const up = Math.max(q.ancho / e.info.w, q.alto / e.info.h);
+      // Puntaje: lo que se pierde por proporción + castigo fuerte por agrandar (se ve borroso)
+      const score = diff + Math.max(0, up - 1) * 25;
+      return { e, diff, up, score };
+    });
+  const orden = (a, b) => a.score - b.score || b.e.info.w * b.e.info.h - a.e.info.w * a.e.info.h;
+  const cerca = all.filter(x => x.diff <= 15);
+  if (cerca.length) return cerca.sort(orden);
+  // Ningún arte tiene una proporción parecida: se ofrece el que mejor llena la pantalla sin recortar nada
+  // (el arte completo al centro y las orillas rellenas con el color de su borde). Siempre se revisa a mano.
+  return all.map(x => {
+    const ra = x.e.info.w / x.e.info.h, llena = Math.min(ra / r, r / ra);
+    const upC = Math.min(q.ancho / x.e.info.w, q.alto / x.e.info.h);
+    // Primero los artes con la misma orientación (vertical con vertical, horizontal con horizontal)
+    const mismaOr = (ra >= 1) === (r >= 1);
+    return { ...x, lejos: true, llena, score: (1 - llena) * 100 + Math.max(0, upC - 1) * 25 + (mismaOr ? 0 : 100) };
+  }).filter(x => x.llena >= 0.25).sort(orden);
+}
+const GEN = { q: null, src: null, mode: "crop", bmp: null };
+async function openGen(q) {
+  GEN.q = q; const srcs = genSources(q); if (!srcs.length) return;
+  $("#genTitle").textContent = `${q.proveedor} · ${q.nombre}`;
+  $("#genEyebrow").textContent = "Generar arte" + (q.ubicaciones && q.ubicaciones.length ? " · " + q.ubicaciones.map(u => u.ubi).filter(Boolean).join(", ") : "");
+  GEN.srcs = srcs;
+  $("#genSrc").replaceChildren(...srcs.map((x, k) => el("option", { value: x.e.id, selected: k === 0, text: `${k === 0 ? "★ Recomendado: " : ""}${x.e.file.name} — ${x.e.info.w}×${x.e.info.h} px` })));
+  GEN.mode = srcs[0].lejos || srcs[0].diff > 8 ? "fill" : "crop"; GEN.t = null;
+  GEN.fmt = S.outFmt; $("#genFmt").value = S.outFmt;
+  $("#genModal").hidden = false;
+  await genLoad();
+}
+async function genLoad() {
+  GEN.src = (GEN.srcs || []).map(x => x.e).find(e => String(e.id) === $("#genSrc").value);
+  const vid = GEN.src && GEN.src.kind === "video", tw = $("#genTWrap"), ti = $("#genT");
+  tw.hidden = !vid;
+  if (vid) { const dur = GEN.src.info.dur || 0; ti.max = Math.max(0, dur - 0.1).toFixed(1); if (GEN.t == null || GEN.t > dur) GEN.t = +ti.max; ti.value = GEN.t; $("#genTVal").textContent = `${nf(GEN.t)} s de ${nf(dur)} s`; }
+  try { GEN.bmp = vid ? await videoFrame(GEN.src.file, GEN.t) : await createImageBitmap(GEN.src.file); } catch { GEN.bmp = null; toast("No se pudo abrir ese arte"); return; }
+  genDraw();
+}
+// Color de cada borde del arte (mediana de una franja delgada): izquierda/derecha o arriba/abajo
+const edgeCv = document.createElement("canvas");
+function edgeColors(b, bw, bh, lados) {
+  const N = 160, sw = lados ? Math.max(8, Math.round(N * bw / Math.max(bw, bh))) : N, sh = lados ? N : Math.max(8, Math.round(N * bh / Math.max(bw, bh)));
+  edgeCv.width = sw; edgeCv.height = sh;
+  const g = edgeCv.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, sw, sh); g.drawImage(b, 0, 0, sw, sh);
+  const d = g.getImageData(0, 0, sw, sh).data;
+  const med = pts => { const ch = [0, 1, 2].map(k => pts.map(p => d[p + k]).sort((a, z) => a - z)[pts.length >> 1]); return `rgb(${ch.join(",")})`; };
+  const a = [], z = [];
+  if (lados) for (let y = 0; y < sh; y++) for (let x = 0; x < 2; x++) { a.push((y * sw + x) * 4); z.push((y * sw + sw - 1 - x) * 4); }
+  else for (let x = 0; x < sw; x++) for (let y = 0; y < 2; y++) { a.push((y * sw + x) * 4); z.push(((sh - 1 - y) * sw + x) * 4); }
+  return [med(a), med(z)];
+}
+function genRender(c, o = GEN) {
+  const W = o.q.ancho, H = o.q.alto, b = o.bmp, g = c.getContext("2d");
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+  g.imageSmoothingQuality = "high";
+  const bw = b.videoWidth || b.width, bh = b.videoHeight || b.height;
+  const cover = Math.max(W / bw, H / bh), contain = Math.min(W / bw, H / bh);
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, W, H);
+  if (o.mode === "crop") {
+    const w = bw * cover, h = bh * cover; g.drawImage(b, (W - w) / 2, (H - h) / 2, w, h);
+  } else {
+    // Arte completo al centro; las orillas se rellenan con una plasta del color que trae el arte en ese borde
+    const w2 = bw * contain, h2 = bh * contain, x0 = (W - w2) / 2, y0 = (H - h2) / 2, lados = x0 >= y0;
+    const [c1, c2] = edgeColors(b, bw, bh, lados);
+    g.fillStyle = c1; if (lados) g.fillRect(0, 0, Math.ceil(x0) + 1, H); else g.fillRect(0, 0, W, Math.ceil(y0) + 1);
+    g.fillStyle = c2; if (lados) g.fillRect(Math.floor(x0 + w2) - 1, 0, W, H); else g.fillRect(0, Math.floor(y0 + h2) - 1, W, H);
+    g.drawImage(b, x0, y0, w2, h2);
+  }
+  return { cover, contain };
+}
+function genDraw() {
+  if (!GEN.bmp) return;
+  $("#genCrop").setAttribute("aria-pressed", GEN.mode === "crop"); $("#genFill").setAttribute("aria-pressed", GEN.mode === "fill");
+  const { cover, contain } = genRender($("#genCanvas"));
+  const b = GEN.bmp, W = GEN.q.ancho, H = GEN.q.alto, parts = [];
+  const x = (GEN.srcs || []).find(s => s.e === GEN.src), best = GEN.srcs && GEN.srcs[0] && GEN.srcs[0].e === GEN.src;
+  if (x && x.lejos) parts.push(`Ningún arte tiene una proporción parecida a esta pantalla, así que ${best ? "la app eligió el que mejor la llena sin recortar nada" : "este arte se acomoda sin recortar"}: ocupa el ${nf(x.llena * 100, 0)} % de la pantalla y el resto se rellena con el color que trae el arte en sus orillas. Revisa que se lea bien; si no te convence, pide esta medida a la agencia.`);
+  else if (x) parts.push(`${best ? "La app eligió este arte" : "Este arte"} porque su proporción es ${x.diff < 0.05 ? "igual" : nf(x.diff) + " % distinta"} a la de la pantalla y ${x.up <= 1.001 ? "tiene resolución de sobra, así que no hay que agrandarlo" : "habría que agrandarlo " + nf(x.up * 100, 0) + " %"}.${best && GEN.srcs.length > 1 ? ` Hay ${GEN.srcs.length - 1} ${GEN.srcs.length > 2 ? "opciones" : "opción"} más en la lista.` : ""}`);
+  if (GEN.mode === "crop") {
+    const cx = Math.round((b.width * cover - W) / 2 / cover), cy = Math.round((b.height * cover - H) / 2 / cover);
+    parts.push(cx ? `Se recortan ${cx} px del arte original a cada lado (izquierda y derecha).` : cy ? `Se recortan ${cy} px del arte original arriba y abajo.` : "No se recorta nada.");
+    parts.push("Revisa que no se corte texto, logo ni legales.");
+    if (cover > 1.01) parts.push(`El arte se agranda ${nf(cover * 100, 0)} %; puede verse menos nítido.`);
+  } else {
+    const fx = Math.round((W - b.width * contain) / 2), fy = Math.round((H - b.height * contain) / 2);
+    parts.push(`El arte entra completo, sin recortes. Se rellenan ${fx ? fx + " px a cada lado" : fy + " px arriba y abajo"} con el color que trae el arte en esa orilla.`);
+    if (contain > 1.01) parts.push(`El arte se agranda ${nf(contain * 100, 0)} %; puede verse menos nítido.`);
+  }
+  parts.push("El nuevo archivo se marca como generado por la app para que el proveedor y la agencia lo sepan si preguntan.");
+  $("#genInfo").textContent = parts.join(" ");
+}
+$("#genSrc").onchange = () => { GEN.t = null; genLoad(); };
+$("#genT").onchange = ev => { GEN.t = +ev.target.value; genLoad(); };
+$("#genT").oninput = ev => { $("#genTVal").textContent = `${nf(+ev.target.value)} s de ${nf(GEN.src && GEN.src.info.dur || 0)} s`; };
+$("#genFmt").onchange = ev => { GEN.fmt = ev.target.value; };
+document.querySelectorAll(".outFmt").forEach(x => { x.value = S.outFmt; x.onchange = ev => { S.outFmt = ev.target.value; lsSet("va.outFmt", S.outFmt); document.querySelectorAll(".outFmt").forEach(y => { y.value = S.outFmt; }); renderResults(); }; });
+$("#genCrop").onclick = () => { GEN.mode = "crop"; genDraw(); };
+$("#genFill").onclick = () => { GEN.mode = "fill"; genDraw(); };
+$("#genCancel").onclick = () => { $("#genModal").hidden = true; };
+$("#genModal").addEventListener("keydown", ev => { if (ev.key === "Escape") $("#genModal").hidden = true; });
+async function generateFor(o) {
+  const q = o.q, src = o.src;
+  if (o.lejos == null) o = { ...o, lejos: !!(genSources(q).find(x => x.e === src) || {}).lejos };
+  const vid = src.kind === "video";
+  const fl = fmtList(q.formatos), po = pickOut(fl, q.tipo !== "impreso", vid ? "MP4" : null, o.fmt || S.outFmt), ext = po.ext || "JPG";
+  let blob;
+  if (vid && ext === "MP4") blob = await encodeVideoMP4(src.file, q.ancho, q.alto, (c, v) => genRender(c, { ...o, bmp: v }), o.onProg);
+  else {
+    const c = document.createElement("canvas"); genRender(c, o);
+    blob = ext === "MP4" ? await encodeStillMP4(c, +q.duracionSeg || 10) : await new Promise(res => c.toBlob(res, RASTER_OUT[ext], 0.95));
+  }
+  const base = src.file.name.replace(/\.[^.]+$/, "").replace(/_?\d{3,5}\s*[xX×]\s*\d{3,5}/, "");
+  const nm = `${base}_${q.ancho}x${q.alto}_generado.${ext === "JPG" ? "jpg" : ext.toLowerCase()}`;
+  const f = new File([blob], nm, { type: MIME[ext] });
+  const modo = o.mode === "crop" ? "recortando orillas" : o.lejos ? "con proporción muy distinta, rellenando orillas" : "rellenando orillas";
+  const ne = { id: ++seq, file: f, name: nm, ext, sizeMB: f.size / 1048576, status: "leyendo", info: null, sel: q.id, generado: true, adaptado: `Generado por la app desde ${src.file.name}, ${modo}${vid && ext === "MP4" ? ", con el video completo (sin audio)" : vid ? `, con el cuadro del segundo ${nf(o.t != null ? o.t : Math.max(0, (src.info.dur || 0) - 0.1))} del video` : ext === "MP4" ? `, en MP4 de ${+q.duracionSeg || 10} s` : ""}${o.auto ? " (en automático; revísalo)" : ""}.${po.aviso}` };
+  S.files.push(ne); track(ne);
+  return ne;
+}
+$("#genOk").onclick = async () => {
+  if (!GEN.q || !GEN.bmp) return;
+  const b = $("#genOk"), lbl = b.textContent; b.disabled = true; b.textContent = "Creando…";
+  try { await generateFor({ ...GEN, onProg: f => { b.textContent = `Convirtiendo video… ${Math.round(f * 100)} %`; } }); }
+  catch (err) { toast("No se pudo generar: " + (err && err.message || err)); return; }
+  finally { b.disabled = false; b.textContent = lbl; }
+  $("#genModal").hidden = true; toast(`Arte de ${GEN.q.nombre} generado`); renderResults();
+};
+// Botones en cada fila del plan: convertir el arte que llegó en otro formato, o generar la medida desde otro arte
+function planActs(q, st, c) {
+  if (!S.files.length) return [];
+  if (st === "conv") {
+    const e = c.conv[0], ap = adaptPlan(e, q);
+    if (!ap) return [];
+    const b = el("button", { type: "button", class: "small-btn", text: `Convertir a ${ap.outExt}` });
+    b.onclick = () => runAdapt(e, ap, b);
+    return [b];
+  }
+  if (st === "err") {
+    if (!genSources(q).length) return [el("span", { class: "hint", text: "Sin arte parecido: pídelo a la agencia" })];
+    const lejos = genSources(q)[0].lejos;
+    return [el("button", { type: "button", class: "small-btn", text: "Hacer esta medida", onclick: () => openGen(q) }), lejos ? el("span", { class: "hint", text: "Ningún arte se parece en proporción; queda con orillas rellenas. Revísalo." }) : null].filter(Boolean);
+  }
+  return [];
+}
+async function generateOne(q) {
+  const best = genSources(q)[0]; if (!best) return null;
+  try { const bmp = best.e.kind === "video" ? await videoFrame(best.e.file) : await createImageBitmap(best.e.file); return await generateFor({ q, src: best.e, bmp, mode: best.lejos || best.diff > 8 ? "fill" : "crop", auto: true, lejos: best.lejos }); } catch (err) { console.error(err); return null; }
+}
+let PEND = [];
+async function generateAll(btn) {
+  const todo = PEND.filter(q => genSources(q).length);
+  if (!todo.length) return;
+  btn.disabled = true; let n = 0;
+  for (const q of todo) {
+    btn.textContent = `Generando ${++n} de ${todo.length}…`;
+    const best = genSources(q)[0];
+    try { const bmp = best.e.kind === "video" ? await videoFrame(best.e.file) : await createImageBitmap(best.e.file); await generateFor({ q, src: best.e, bmp, mode: best.lejos || best.diff > 8 ? "fill" : "crop", auto: true, lejos: best.lejos }); } catch (err) { console.error(err); }
+  }
+  btn.disabled = false; renderResults();
+  toast(`${n} arte${n > 1 ? "s" : ""} generado${n > 1 ? "s" : ""}. Revísalos en Resultados; dicen “Generado”.`);
+}
+
+/* ---------------- vista previa grande ---------------- */
+const V = { list: [], i: 0, url: null };
+function openViewer(e, list) {
+  V.list = (list && list.length ? list : S.files).filter(f => f.status === "listo" || f === e); V.i = Math.max(0, V.list.indexOf(e));
+  $("#viewer").hidden = false; showViewer();
+}
+function showViewer() {
+  const e = V.list[V.i], st = $("#vStage"); if (!e) return;
+  if (V.url) URL.revokeObjectURL(V.url); V.url = URL.createObjectURL(e.file);
+  $("#vName").textContent = e.file.name;
+  const i = e.info || {}, d = fileDims(e);
+  $("#vInfo").textContent = [d.vec ? `${nf(d.wCm)} × ${nf(d.hCm)} cm` : i.w ? `${i.w} × ${i.h} px` : "", i.dur ? `${nf(i.dur)} s` : "", e.ext, nf(e.sizeMB) + " MB", e.generado ? "generado por la app" : e.adaptado ? "adaptado por la app" : ""].filter(Boolean).join(" · ");
+  $("#vPos").textContent = V.list.length > 1 ? `${V.i + 1} de ${V.list.length}` : "";
+  $("#vPrev").hidden = $("#vNext").hidden = V.list.length < 2;
+  let m;
+  if (e.kind === "video") m = el("video", { src: V.url, controls: true, autoplay: true, muted: true, loop: true, playsinline: true });
+  else if (e.ext === "PDF") m = el("iframe", { src: V.url, title: e.file.name });
+  else if (/^(JPG|PNG|WEBP|GIF|SVG)$/.test(e.ext)) m = el("img", { src: V.url, alt: e.file.name });
+  else m = e.thumb ? el("img", { src: e.thumb, alt: e.file.name }) : el("p", { text: "Este formato no se puede mostrar en el navegador; descárgalo para revisarlo." });
+  st.replaceChildren(m);
+}
+function closeViewer() { $("#viewer").hidden = true; $("#vStage").replaceChildren(); if (V.url) { URL.revokeObjectURL(V.url); V.url = null; } }
+$("#vClose").onclick = closeViewer;
+$("#vPrev").onclick = () => { V.i = (V.i - 1 + V.list.length) % V.list.length; showViewer(); };
+$("#vNext").onclick = () => { V.i = (V.i + 1) % V.list.length; showViewer(); };
+$("#viewer").addEventListener("click", ev => { if (ev.target.id === "vStage") closeViewer(); });
+document.addEventListener("keydown", ev => {
+  if ($("#viewer").hidden) return;
+  if (ev.key === "Escape") closeViewer(); else if (ev.key === "ArrowLeft") $("#vPrev").click(); else if (ev.key === "ArrowRight") $("#vNext").click();
+});
+async function saveFile(file, btn) {
+  try {
+    const dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+    if (dl) await dl.save({ filename: file.name, data: file });
+    else { const a = el("a", { href: URL.createObjectURL(file), download: file.name }); document.body.append(a); a.click(); a.remove(); }
+  } catch (err) { if (!err || err.code !== "declined") toast("No se pudo descargar: " + (err && err.message || err)); }
+}
+
+/* ---------------- render: revisar ---------------- */
+function supOptions(sel, withAuto, autoLabel) {
+  const frag = [];
+  if (withAuto) frag.push(el("option", { value: "auto", selected: sel === "auto", text: autoLabel || "Automático (por proporción)" }));
+  if (S.plan) {
+    const pg = {};
+    for (const s of S.plan.reqs) (pg[s.proveedor] ||= []).push(s);
+    for (const [p, arr] of Object.entries(pg)) frag.push(el("optgroup", { label: "Plan · " + p }, arr.map(s => el("option", { value: s.id, selected: s.id === sel, text: `${s.nombre}${s.duracionSeg ? " · " + s.duracionSeg + " s" : ""}` }))));
+  }
+  const groups = {};
+  for (const s of S.soportes) (groups[s.proveedor || "Sin proveedor"] ||= []).push(s);
+  for (const [p, arr] of Object.entries(groups)) frag.push(el("optgroup", { label: p }, arr.map(s => el("option", { value: s.id, selected: s.id === sel, text: `${s.nombre} — ${specShort(s)}` }))));
+  return frag;
+}
+function specShort(s) {
+  if (s.tipo === "digital") return `${s.ancho}×${s.alto} px`;
+  return `${s.ancho}×${s.alto} ${s.unidad}` + (+s.escala && +s.escala !== 100 ? ` al ${s.escala}%` : "");
+}
+function renderGlobal() {
+  const g = $("#globalSel");
+  if (S.global !== "auto" && !findSup(S.global)) S.global = "auto";
+  g.replaceChildren(...supOptions(S.global, true));
+  const box = $("#globalSpec"); box.replaceChildren();
+  const s = findSup(S.global);
+  if (!s && S.plan && S.global === "auto") box.append(el("div", null, "Comparando contra ", el("b", { text: `${S.plan.reqs.length} medidas del plan` }), "."));
+  if (s) {
+    const sp = specOf(s);
+    const lines = s.tipo === "digital"
+      ? [["Pantalla", `${s.ancho} × ${s.alto} px`], s.duracionSeg && ["Duración", `${s.duracionSeg} s`]]
+      : [["Real", `${nf(sp.Wn)} × ${nf(sp.Hn)} cm` + (sp.sb ? ` + ${nf(sp.sb)} cm sangrado` : "")], ["Archivo", `${nf(sp.fW)} × ${nf(sp.fH)} cm` + (sp.esc !== 1 ? ` (al ${s.escala} %)` : "")], s.dpiMin && ["Resolución", `${s.dpiMin} dpi mín.`], s.color && ["Color", s.color]];
+    lines.push(s.formatos && ["Formatos", fmtList(s.formatos).join(", ")], +s.pesoMaxMB && ["Peso máx.", `${s.pesoMaxMB} MB`]);
+    for (const l of lines.filter(Boolean)) box.append(el("div", null, l[0] + ": ", el("b", { text: l[1] })));
+  } else if (!S.soportes.length) box.append(el("div", { text: "Agrega soportes en la pestaña “Soportes de proveedores”." }));
+}
+function renderResults() {
+  const box = $("#results"); box.replaceChildren();
+  const counts = { ok: 0, warn: 0, err: 0 };
+  if (!S.files.length) box.append(el("div", { class: "empty", text: "Aún no hay artes. Arrastra archivos a la zona de arriba o usa “Elegir archivos”." }));
+  for (const e of S.files) {
+    const r = resultFor(e);
+    if (r) counts[r.v]++;
+    const thumb = el("div", { class: "thumb" + (e.status === "listo" ? " clic" : ""), title: e.status === "listo" ? "Ver en grande" : null, role: e.status === "listo" ? "button" : null, tabindex: e.status === "listo" ? "0" : null, onclick: e.status === "listo" ? () => openViewer(e) : null, onkeydown: ev => { if ((ev.key === "Enter" || ev.key === " ") && e.status === "listo") { ev.preventDefault(); openViewer(e); } } }, e.thumb ? el("img", { src: e.thumb, alt: "" }) : el("span", { class: "fmt", text: e.ext || "?" }));
+    const body = el("div", { style: "min-width:0" },
+      el("div", { class: "name", text: e.name }),
+      el("div", { class: "meta" }, el("span", { text: e.ext || "—" }), el("span", { text: nf(e.sizeMB, 2) + " MB" }), e.info && e.info.color ? el("span", { text: e.info.color }) : null, e.info && e.info.dpiX ? el("span", { text: nf(e.info.dpiX, 0) + " dpi en archivo" }) : null, e.adaptado ? el("span", { class: "tag ad", text: e.generado ? "Generado" : "Adaptado" }) : null));
+    let pill;
+    if (e.status === "leyendo") { pill = el("span", { class: "pill p-wait", text: "Leyendo…" }); }
+    else if (e.status === "error") { pill = el("span", { class: "pill p-err", text: "No se pudo leer" }); body.append(el("ul", { class: "checks" }, el("li", { class: "l-err", text: e.err }))); counts.err++; }
+    else {
+      pill = el("span", { class: "pill p-" + r.v, text: VLABEL[r.v] });
+      const dl = el("dl", { class: "cmp" });
+      if (r.s) dl.append(el("dt", { text: r.s.plan ? "Plan" : "Soporte" }), el("dd", { text: supLabel(r.s) + (r.s.plan ? ` (${r.s.ubicaciones.length} ubic.)` : "") + (r.auto && !r.s.plan ? " (automático)" : "") }));
+      if (r.otros && r.otros.length) dl.append(el("dt", { text: "También" }), el("dd", { text: r.otros.map(m => supLabel(m.s)).join("; ") }));
+      if (r.expected) dl.append(el("dt", { text: "Pide" }), el("dd", { text: r.expected }));
+      if (r.detected) dl.append(el("dt", { text: "Trae" }), el("dd", { text: r.detected }));
+      body.append(dl, el("ul", { class: "checks" }, r.checks.map(c => el("li", { class: "l-" + c.l, text: c.t }))));
+    }
+    const sel = el("select", { "aria-label": "Soporte para " + e.name, id: "sel-" + e.id, onchange: ev => { e.sel = ev.target.value; renderResults(); } });
+    const ap = e.status === "listo" && e.sel === "auto" ? autoPick(e) : null;
+    sel.append(...supOptions(e.sel, true, ap ? `Automático: ${ap.nombre}` : "Automático"));
+    const ap2 = r && r.s ? adaptPlan(e, r.s) : null;
+    const extra = [];
+    if (ap2) { const b = el("button", { type: "button", text: ap2.label }); b.onclick = () => runAdapt(e, ap2, b); extra.push(b, el("p", { class: "hint", text: ap2.nota })); }
+    if (e.adaptado) {
+      extra.push(el("p", { class: "hint", text: e.adaptado }));
+      if (/^(JPG|PNG|WEBP|PDF)$/.test(e.ext)) extra.push(el("button", { type: "button", text: "Descargar este archivo", onclick: ev => saveFile(e.file, ev.target) }));
+      if (e.original) extra.push(el("button", { class: "ghost", type: "button", text: "Volver al original", onclick: () => { const k = S.files.indexOf(e); if (k >= 0) S.files.splice(k, 1, e.original); renderResults(); } }));
+    }
+    const side = el("div", { class: "rside" }, pill, allSups().length ? sel : null, extra, el("button", { class: "ghost", type: "button", text: "Quitar", onclick: () => { S.files = S.files.filter(x => x !== e); renderResults(); } }));
+    box.append(el("article", { class: "res" + (r ? " v-" + r.v : e.status === "error" ? " v-err" : "") }, thumb, body, side));
+  }
+  const sm = $("#summary"); sm.replaceChildren();
+  if (S.files.length) for (const k of ["ok", "warn", "err"]) if (counts[k]) sm.append(el("span", { class: "count c-" + k, text: `${counts[k]} ${VLABEL[k].toLowerCase()}` }));
+  $("#copyReport").disabled = !S.files.length; $("#clearFiles").hidden = !S.files.length;
+  renderEntregas(); renderPlan();
+  const nAd = S.files.filter(e => { const r = resultFor(e); return r && r.s && wantsAdapt(e, r); }).length;
+  const ab = $("#adaptAll"); ab.hidden = !nAd; ab.textContent = `Adaptar los que se pueden (${nAd})`;
+}
+// Video que solo difiere por el px extra de una medida impar: entra al ZIP aunque esté en "Revisar"
+function soloPar(e, sup) {
+  if (e.kind !== "video" || sup.tipo !== "digital" || !evenMatch(fileDims(e), { W: +sup.ancho, H: +sup.alto })) return false;
+  return !evaluate(e, sup).checks.some(c => c.l === "err" || (c.l === "warn" && !/medidas impares/.test(c.t)));
+}
+function entregas() {
+  const incl = $("#inclWarn").checked, groups = new Map(); let fuera = 0;
+  for (const e of S.files) {
+    const r = resultFor(e);
+    const ms = r ? (r.matches || []).filter(m => m.v === "ok" || incl || soloPar(e, m.s)) : [];
+    if (!ms.length) { if (e.status !== "leyendo") fuera++; continue; }
+    // Si el mismo arte cumple dos medidas iguales del mismo proveedor (ej. spots de 10 s y de 20 s), va una sola vez
+    const seen = new Map();
+    for (const m of ms) {
+      const p = m.s.proveedor || "Sin proveedor", k = p + "|" + m.s.nombre;
+      if (seen.has(k)) { seen.get(k).r.mas.push(m.s); continue; }
+      if (!groups.has(p)) groups.set(p, []);
+      const it = { e, r: { ...evaluate(e, m.s), s: m.s, mas: [] } };
+      seen.set(k, it); groups.get(p).push(it);
+    }
+  }
+  return { groups, fuera };
+}
+const safeName = t => String(t).replace(/×/g, "x").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() || "sin-nombre";
+function renderEntregas() {
+  const box = $("#entregas"), t = $("#entTable");
+  const { groups, fuera } = entregas();
+  { const n = [...groups.values()].reduce((a, x) => a + x.length, 0); const zb = $("#zipAll"); zb.hidden = !n; if (!zb.disabled) zb.textContent = `Descargar todos en una carpeta (${n})`; }
+  box.hidden = !S.files.length; t.replaceChildren();
+  // Con plan: medidas de cada media owner que todavía no tienen arte para entregar, y por qué
+  const faltan = new Map();
+  if (S.plan && S.files.length) {
+    const cubiertas = new Set();
+    for (const arr of groups.values()) for (const x of arr) cubiertas.add(x.r.s.id);
+    const results = S.files.map(e => ({ e, r: resultFor(e) }));
+    for (const q of S.plan.reqs) {
+      if (cubiertas.has(q.id)) continue;
+      const cand = results.filter(({ r }) => r && r.s && r.s.id === q.id);
+      let motivo = "no llegó arte de esta medida";
+      if (cand.length) {
+        const { e, r } = cand[0];
+        const err = (r.checks.find(c => c.l === "err") || r.checks.find(c => c.l === "warn") || {}).t || "";
+        const ap = adaptPlan(e, q);
+        motivo = `${e.file.name}: ${err}` + (ap ? ` Usa “${ap.label}” en el arte.` : "");
+      }
+      if (!faltan.has(q.proveedor)) faltan.set(q.proveedor, []);
+      faltan.get(q.proveedor).push({ q, t: `${q.nombre}${q.ubicaciones.length ? ` (${q.ubicaciones.map(u => u.ubi).filter(Boolean).join(", ")})` : ""}: ${motivo}` });
+    }
+  }
+  PEND = [...faltan.values()].flat().map(x => x.q);
+  const nGen = PEND.filter(q => genSources(q).length).length;
+  const gb = $("#genAll"); gb.hidden = !nGen; if (!gb.disabled) gb.textContent = `Generar todas las que faltan (${nGen})`;
+  const provs = [...new Set([...groups.keys(), ...faltan.keys()])];
+  if (!provs.length) { t.append(el("tbody", null, el("tr", null, el("td", { class: "empty", text: "Todavía no hay artes que cumplan para armar entregas." })))); return; }
+  t.append(el("thead", null, el("tr", null, ["Proveedor", "Artes", "Soportes", "Peso", "Pendientes", ""].map(h => el("th", { text: h })))));
+  const tb = el("tbody");
+  for (const p of provs) {
+    const arr = groups.get(p) || [], fl = faltan.get(p) || [];
+    const sops = [...new Set(arr.map(x => x.r.s.nombre))];
+    const mb = [...new Set(arr.map(x => x.e))].reduce((a, e) => a + e.sizeMB, 0);
+    let btn = null;
+    if (arr.length) { btn = el("button", { class: "primary", type: "button", text: "Descargar ZIP" }); btn.onclick = () => zipProveedor(p, arr, btn); }
+    const pend = fl.length ? el("details", { open: true }, el("summary", { text: `Faltan ${fl.length} medida${fl.length > 1 ? "s" : ""}` }), el("ul", null, fl.map(x => el("li", null, x.t, " ", genSources(x.q).length ? el("button", { type: "button", class: "small-btn", text: "Hacer esta medida", onclick: () => openGen(x.q) }) : null)))) : "—";
+    tb.append(el("tr", null, el("td", { text: p }), el("td", { class: "num", text: arr.length }), el("td", { class: "wrap", text: sops.join(", ") || "—" }), el("td", { class: "num", text: arr.length ? nf(mb, mb < 1 ? 2 : 1) + " MB" : "—" }), el("td", { class: "wrap" }, pend), el("td", null, el("div", { class: "acts" }, arr.length ? el("button", { type: "button", text: "Ver artes", onclick: () => { const fs = [...new Set(arr.map(x => x.e))]; openViewer(fs[0], fs); } }) : null, btn))));
+  }
+  t.append(tb);
+  if (fuera) tb.append(el("tr", null, el("td", { colspan: 6, class: "hint", text: `${fuera} arte${fuera > 1 ? "s" : ""} no se incluye${fuera > 1 ? "n" : ""} porque no cumple${fuera > 1 ? "n" : ""} o no tiene${fuera > 1 ? "n" : ""} soporte.` })));
+}
+let zipP = null;
+const jszip = () => zipP ||= loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js").then(() => window.JSZip).catch(e => { zipP = null; throw e; });
+// Nombre del arte dentro del ZIP: Campaña_Proveedor_Medida.ext (si el campo está vacío, se deja el nombre original)
+const campName = () => ($("#campNombre").value || "").trim();
+function artName(p, sup, e) {
+  const c = campName(); if (!c) return safeName(e.file.name);
+  const ext = (e.file.name.match(/\.[^.]+$/) || [""])[0].toLowerCase();
+  const med = sup.tipo === "digital" || sup.unidad === "px" ? `${sup.ancho}x${sup.alto}` : `${nf(+sup.ancho)}x${nf(+sup.alto)}${sup.unidad || "cm"}`;
+  return safeName(`${c}_${p}_${med}`) + ext;
+}
+async function zipProveedor(p, arr, btn) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = "Armando ZIP…";
+  try {
+    const dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null;
+    const JSZip = await jszip(); const z = new JSZip(); const used = new Set();
+    const fecha = new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
+    const todos = p === null;
+    const lista = [todos ? `Todos los artes${campName() ? " de " + campName() : ""}` : `Artes para ${p}`, `Fecha: ${fecha}`, ""];
+    // Por proveedor: una carpeta por medida. Todos: una sola carpeta con todos los artes juntos.
+    const items = todos ? [...entregas().groups].flatMap(([prov, a]) => a.map(x => ({ ...x, prov }))) : arr.map(x => ({ ...x, prov: p }));
+    if (!items.length) throw new Error("No hay artes listos para entregar.");
+    const dirTodos = safeName("Artes " + (campName() || (S.plan && S.plan.nombre) || "campaña"));
+    for (const { e, r, prov } of items) {
+      let base = artName(prov, r.s, e);
+      if (todos && !campName()) base = safeName(`${prov}_${e.file.name}`);
+      const dir = todos ? dirTodos : safeName(r.s.nombre);
+      let path = dir + "/" + base;
+      for (let k = 2; used.has(path); k++) path = dir + "/" + base.replace(/(\.[^.]+)?$/, `_${k}$1`);
+      used.add(path); z.file(path, e.file, { binary: true });
+      if (todos) lista.push(`• ${path}`, `   Proveedor: ${prov}`); else
+      lista.push(`• ${path}`);
+      lista.push(`   Soporte: ${r.s.nombre} — ${r.expected}`, `   Archivo: ${r.detected}${r.v === "warn" ? "  (con observaciones)" : ""}`);
+      if (e.adaptado) lista.push(`   Nota: ${e.adaptado}`);
+      { const dv = fileDims(e), W = +r.s.ancho, H = +r.s.alto; if (e.kind === "video" && r.s.tipo === "digital" && evenMatch(dv, { W, H })) lista.push(`   Nota: el video mide ${dv.w} x ${dv.h} px, 1 px más que ${W} x ${H}, porque el MP4 estándar (H.264) no admite medidas impares.`); }
+      if (r.s.plan) for (const u of [r.s, ...(r.mas || [])].flatMap(x => x.ubicaciones || [])) lista.push(`   Ubicación: ${[u.ubi, u.venue, u.ciudad].filter(Boolean).join(" · ")}`);
+    }
+    z.file(todos ? dirTodos + "/LISTA DE ARTES.txt" : "LISTA DE ARTES.txt", lista.join("\r\n"));
+    const blob = await z.generateAsync({ type: "blob", compression: "STORE" });
+    btn.textContent = "Guardando…";
+    const fname = todos ? dirTodos + ".zip" : `Artes ${safeName(p)}.zip`;
+    if (dl) await dl.save({ filename: fname, data: blob });
+    else { const a = el("a", { href: URL.createObjectURL(blob), download: fname }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+    toast("ZIP guardado");
+  } catch (err) {
+    if (!err || err.code !== "declined") toast(err && err.message ? "No se pudo descargar: " + err.message : "No se pudo descargar");
+  } finally { btn.disabled = false; btn.textContent = label; }
+}
+function reportText() {
+  const lines = ["Revisión de artes — " + new Date().toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" }), ""];
+  for (const e of S.files) {
+    const r = resultFor(e);
+    if (!r) { lines.push(`• ${e.name}: ${e.status === "error" ? "no se pudo leer (" + e.err + ")" : "en lectura"}`); continue; }
+    lines.push(`• ${e.name} — ${VLABEL[r.v].toUpperCase()}${r.s ? " — " + supLabel(r.s) : ""}`);
+    if (r.expected) lines.push(`   Pide: ${r.expected}`);
+    if (r.detected) lines.push(`   Trae: ${r.detected}`);
+    for (const c of r.checks.filter(c => c.l === "err" || c.l === "warn")) lines.push(`   - ${c.t}`);
+  }
+  return lines.join("\n");
+}
+
+/* ---------------- render: soportes ---------------- */
+function renderTable() {
+  const t = $("#supTable"); t.replaceChildren();
+  $("#delExamples").hidden = !S.soportes.some(s => s.ejemplo);
+  $("#provList").replaceChildren(...[...new Set(S.soportes.map(s => s.proveedor))].map(p => el("option", { value: p })));
+  if (!S.soportes.length) { t.append(el("tbody", null, el("tr", null, el("td", { class: "empty", colspan: 9, text: "No hay soportes todavía. Usa “Agregar soporte” o pega tu lista desde Excel." })))); return; }
+  t.append(el("thead", null, el("tr", null, ["Soporte", "Tipo", "Medida", "Escala", "Sangrado", "Resolución", "Color", "Formatos", ""].map(h => el("th", { text: h })))));
+  const tb = el("tbody"); let last = null;
+  for (const s of S.soportes) {
+    if (s.proveedor !== last) { last = s.proveedor; tb.append(el("tr", { class: "grp" }, el("td", { colspan: 9, text: s.proveedor || "Sin proveedor" }))); }
+    const dig = s.tipo === "digital";
+    tb.append(el("tr", null,
+      el("td", null, s.nombre, " ", s.ejemplo ? el("span", { class: "tag ex", text: "ejemplo" }) : null),
+      el("td", null, el("span", { class: "tag", text: dig ? "digital" : "impreso" })),
+      el("td", { class: "num", text: dig ? `${s.ancho} × ${s.alto} px` + (s.duracionSeg ? ` · ${s.duracionSeg} s` : "") : `${s.ancho} × ${s.alto} ${s.unidad}` }),
+      el("td", { class: "num", text: dig ? "—" : (s.escala || 100) + " %" }),
+      el("td", { class: "num", text: dig || !+s.sangrado ? "—" : `${s.sangrado} ${s.unidad}` }),
+      el("td", { class: "num", text: dig || !s.dpiMin ? "—" : s.dpiMin + " dpi" }),
+      el("td", { text: s.color || "—" }),
+      el("td", { text: fmtList(s.formatos).join(", ") || "—" }),
+      el("td", null, el("button", { class: "ghost", type: "button", text: "Editar", onclick: () => openForm(s) }), confirmBtn("Borrar", () => delSup(s.id).then(() => toast("Soporte borrado")).catch(err => toast("No se pudo borrar: " + err.message))))));
+  }
+  t.append(tb);
+}
+function confirmBtn(label, fn) {
+  const b = el("button", { class: "ghost danger", type: "button", text: label });
+  let armed = false, tm;
+  b.onclick = () => { if (!armed) { armed = true; b.textContent = "¿Seguro?"; tm = setTimeout(() => { armed = false; b.textContent = label; }, 3000); } else { clearTimeout(tm); fn(); } };
+  return b;
+}
+const FIELDS = ["proveedor", "nombre", "tipo", "ancho", "alto", "unidad", "escala", "sangrado", "dpiMin", "color", "formatos", "pesoMaxMB", "duracionSeg", "tolerancia", "notas"];
+const NUMF = new Set(["ancho", "alto", "escala", "sangrado", "dpiMin", "pesoMaxMB", "duracionSeg", "tolerancia"]);
+function syncTipo() {
+  const dig = $("#s-tipo").value === "digital";
+  document.querySelectorAll(".only-print").forEach(n => n.hidden = dig);
+  document.querySelectorAll(".only-digital").forEach(n => n.hidden = !dig);
+  if (dig) $("#s-unidad").value = "px";
+}
+function openForm(s) {
+  S.editing = s ? s.id : null;
+  $("#formTitle").textContent = s ? "Editar soporte" : "Nuevo soporte";
+  for (const f of FIELDS) $("#s-" + f).value = s && s[f] != null ? s[f] : (f === "tipo" ? "impreso" : f === "unidad" ? "cm" : "");
+  syncTipo(); $("#supForm").hidden = false; $("#importPanel").hidden = true; $("#s-proveedor").focus();
+}
+function cleanSup(o) {
+  const d = {};
+  for (const f of FIELDS) { let v = o[f]; if (v == null) v = ""; v = String(v).trim(); d[f] = NUMF.has(f) ? (v === "" ? null : +v.replace(",", ".")) : v; }
+  d.tipo = /dig|pantalla|led|screen/i.test(d.tipo) ? "digital" : "impreso";
+  d.unidad = ({ cm: "cm", m: "m", mm: "mm", in: "in", pulgadas: "in", px: "px", pixeles: "px", "píxeles": "px" })[(d.unidad || "").toLowerCase()] || (d.tipo === "digital" ? "px" : "cm");
+  if (d.tipo === "digital") d.unidad = "px";
+  d.color = /cmyk/i.test(d.color) ? "CMYK" : /rgb/i.test(d.color) ? "RGB" : "";
+  return d;
+}
+
+/* ---------------- eventos ---------------- */
+const temaLabel = () => document.documentElement.dataset.theme === "dark" ? "☀ Modo claro" : "☾ Modo oscuro";
+$("#temaBtn").textContent = temaLabel();
+$("#temaBtn").onclick = () => {
+  const dark = document.documentElement.dataset.theme !== "dark";
+  if (dark) document.documentElement.dataset.theme = "dark"; else document.documentElement.dataset.theme = "light";
+  lsSet("bym-tema", dark ? "dark" : "light"); $("#temaBtn").textContent = temaLabel();
+};
+function route() {
+  const v = location.hash === "#soportes" ? "soportes" : "revisar";
+  $("#pageTitle").textContent = v === "soportes" ? "Soportes de proveedores" : "Revisar artes";
+  $("#pageSub").textContent = v === "soportes" ? "Medidas, escala, sangrado, resolución y formatos que pide cada proveedor." : "Sube el plan de campaña y los artes para comprobar que vengan a la medida, resolución y formato de cada soporte.";
+  document.title = (v === "soportes" ? "Soportes" : "Revisar artes") + " · Validador Beeyond";
+  $("#view-revisar").hidden = v !== "revisar"; $("#view-soportes").hidden = v !== "soportes";
+  $("#view-soportes").style.display = v === "soportes" ? "grid" : "";
+  $("#tab-revisar").setAttribute("aria-current", v === "revisar" ? "page" : "false");
+  $("#tab-soportes").setAttribute("aria-current", v === "soportes" ? "page" : "false");
+}
+function renderAll() { renderGlobal(); renderResults(); renderTable(); }
+$("#pickPlan").onclick = () => $("#planIn").click();
+$("#planIn").onchange = ev => { const f = ev.target.files[0]; ev.target.value = ""; if (f) loadPlan(f); };
+$("#clearPlan").onclick = () => { setPlan(null); lsSet("va.plan", ""); };
+try { const sp = JSON.parse(lsGet("va.plan") || "null"); if (sp && sp.reqs) { S.plan = sp; $("#clearPlan").hidden = false; $("#pickPlan").textContent = "Subir otro plan"; } } catch {}
+window.addEventListener("hashchange", route);
+$("#globalSel").onchange = ev => { S.global = ev.target.value; lsSet("va.global", S.global); S.files.forEach(f => f.sel = S.global); renderGlobal(); renderResults(); };
+$("#pick").onclick = () => $("#fileIn").click();
+$("#fileIn").onchange = ev => { addFiles([...ev.target.files]); ev.target.value = ""; };
+const drop = $("#drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, ev => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, ev => { ev.preventDefault(); drop.classList.remove("over"); }));
+async function walkEntry(entry, path, out) {
+  if (entry.isFile) { const f = await new Promise((res, rej) => entry.file(res, rej)); f.relPath = path + f.name; out.push(f); }
+  else if (entry.isDirectory) {
+    const rd = entry.createReader(); let batch;
+    do { batch = await new Promise((res, rej) => rd.readEntries(res, rej)); for (const e of batch) await walkEntry(e, path + entry.name + "/", out); } while (batch.length);
+  }
+}
+drop.addEventListener("drop", async ev => {
+  const items = [...(ev.dataTransfer.items || [])].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!items.length) { addFiles([...ev.dataTransfer.files]); return; }
+  const out = []; for (const en of items) { try { await walkEntry(en, "", out); } catch {} }
+  addFiles(out);
+});
+$("#pickDir").onclick = () => $("#dirIn").click();
+$("#dirIn").onchange = ev => { addFiles([...ev.target.files]); ev.target.value = ""; };
+$("#genAll").onclick = ev => generateAll(ev.currentTarget);
+$("#inclWarn").onchange = () => renderEntregas();
+$("#zipAll").onclick = ev => zipProveedor(null, null, ev.currentTarget);
+$("#campNombre").oninput = () => campEj();
+function campEj() { const c = campName(); $("#campEj").textContent = c ? `Ej.: ${safeName(c + "_GLOBAL_1152x675")}.jpg · Bórralo para dejar los nombres originales.` : "Se dejan los nombres originales de los artes."; }
+campEj();
+$("#exportCat").onclick = ev => saveFile(new File([JSON.stringify(S.soportes.map(({ id, ...x }) => x), null, 2)], "soportes.json", { type: "application/json" }), ev.target);
+$("#adaptAll").onclick = async ev => {
+  const b = ev.target; b.disabled = true;
+  for (const e of S.files.slice()) { const r = resultFor(e); const ap = r && r.s && wantsAdapt(e, r); if (ap) await runAdapt(e, ap); }
+  b.disabled = false;
+};
+$("#clearFiles").onclick = () => { S.files = []; renderResults(); };
+$("#copyReport").onclick = () => {
+  const txt = reportText();
+  navigator.clipboard.writeText(txt).then(() => toast("Reporte copiado"), () => {
+    const ta = el("textarea", { rows: 10 }); ta.value = txt; $("#results").prepend(ta); ta.select(); toast("Selecciona el texto y cópialo con Ctrl+C");
+  });
+};
+$("#newSup").onclick = () => openForm(null);
+$("#cancelSup").onclick = () => { $("#supForm").hidden = true; };
+$("#s-tipo").onchange = syncTipo;
+$("#supForm").onsubmit = ev => {
+  ev.preventDefault();
+  const raw = {}; for (const f of FIELDS) raw[f] = $("#s-" + f).value;
+  const d = cleanSup(raw);
+  const prev = S.editing && S.soportes.find(s => s.id === S.editing);
+  if (prev && prev.ejemplo) d.ejemplo = false;
+  if (!d.ancho || !d.alto) { toast("Escribe el ancho y el alto"); return; }
+  $("#saveSup").disabled = true;
+  saveSup(d, S.editing).then(() => { $("#supForm").hidden = true; toast(S.editing ? "Soporte actualizado" : "Soporte agregado"); })
+    .catch(err => toast("No se pudo guardar: " + (err.message || err))).finally(() => $("#saveSup").disabled = false);
+};
+$("#toggleImport").onclick = () => { $("#importPanel").hidden = !$("#importPanel").hidden; $("#supForm").hidden = true; };
+$("#cancelImport").onclick = () => { $("#importPanel").hidden = true; };
+function parseImport(txt) {
+  const rows = txt.split(/\r?\n/).map(l => l.trim() ? l.split(l.includes("\t") ? "\t" : /;|,(?=(?:[^"]*"[^"]*")*[^"]*$)/) : null).filter(Boolean);
+  const order = ["proveedor", "nombre", "tipo", "ancho", "alto", "unidad", "escala", "sangrado", "dpiMin", "formatos", "color", "pesoMaxMB", "duracionSeg", "notas"];
+  return rows.map(c => { const o = {}; order.forEach((k, i) => o[k] = (c[i] || "").replace(/^"|"$/g, "")); return o; })
+    .filter(o => !isNaN(parseFloat(String(o.ancho).replace(",", "."))) && o.proveedor).map(cleanSup);
+}
+$("#importText").oninput = () => { const n = parseImport($("#importText").value).length; $("#importInfo").textContent = n ? `${n} soporte${n > 1 ? "s" : ""} listo${n > 1 ? "s" : ""} para importar` : ""; };
+$("#doImport").onclick = async () => {
+  const list = parseImport($("#importText").value);
+  if (!list.length) { toast("No encontré filas con proveedor, ancho y alto"); return; }
+  let ok = 0; for (const d of list) { try { await saveSup(d); ok++; } catch {} }
+  toast(`${ok} soporte${ok === 1 ? "" : "s"} importado${ok === 1 ? "" : "s"}`); $("#importText").value = ""; $("#importInfo").textContent = ""; $("#importPanel").hidden = true;
+};
+$("#delExamples").onclick = (() => { let armed = false; return async ev => { const b = ev.target; if (!armed) { armed = true; b.textContent = "¿Borrar todos los ejemplos?"; setTimeout(() => { armed = false; b.textContent = "Borrar ejemplos"; }, 3000); return; } for (const s of S.soportes.filter(s => s.ejemplo)) { try { await delSup(s.id); } catch {} } toast("Ejemplos borrados"); }; })();
+route(); renderAll();
+</script>
+</body>
+</html>
