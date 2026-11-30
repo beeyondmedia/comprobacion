@@ -87,6 +87,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------- Validador de artes: catálogo de soportes de proveedores
+    match /validador_soportes/{id} {
+      allow read: if active();
+      allow create, update, delete: if atLeast('verificador');
+    }
+
+    // ---------- Comprobación (antes app Testigos): equivalencias, numeración y selección de fotos por campaña
+    match /testigos_campanas/{id} {
+      allow read: if active();
+      allow create, update: if atLeast('verificador')
+        && request.resource.data.keys().hasOnly(['equivalencias', 'numeracion', 'seleccion', 'loteFirma', 'actualizado', 'actualizadoPor']);
+      allow delete: if false;
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }
