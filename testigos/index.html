@@ -78,9 +78,10 @@ if(window.top!==window.self)document.documentElement.classList.add("embebido");
         <details class="sec" id="blank-box">
           <summary>¿Solo tienes el plan? Genera la PPT con los espacios de fotos vacíos</summary>
           <div class="in stack">
-            <p class="note">Elige solo el <b>plan</b> arriba. Sale una diapositiva por ubicación, con el diseño de Beeyond y los datos del plan, y con espacios para fotos donde las insertas con un clic en el ícono (PowerPoint las acomoda solas). Cada espacio lleva el nombre del archivo que le toca (Nombre Crudos_01, _02…). No necesita el reporte ni el ZIP.</p>
+            <p class="note">Elige solo el <b>plan</b> arriba. Sale una diapositiva por ubicación, con la plantilla que elijas (Beeyond o Zetabé) y los datos del plan, y con espacios para fotos donde las insertas con un clic en el ícono (PowerPoint las acomoda solas). Cada espacio lleva el nombre del archivo que le toca (Nombre Crudos_01, _02…). No necesita el reporte ni el ZIP.</p>
             <div class="row">
               <label class="field grow"><span>Título de la presentación</span><input id="blank-title" type="text" placeholder="Ej. MERCADO LIBRE BUEN FIN PREVIA"></label>
+              <label class="field"><span>Plantilla</span><select id="blank-template"><option value="beeyond" selected>Beeyond</option><option value="zetabe">Zetabé</option></select></label>
               <label class="field"><span>Espacios por diapositiva</span><select id="blank-slots"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
               <button id="blank-ppt" type="button" class="btn primary">Generar PPT en blanco</button>
             </div>
@@ -116,7 +117,8 @@ if(window.top!==window.self)document.documentElement.classList.add("embebido");
               </div>
             </div>
             <div id="photos-grid" class="photogrid"></div>
-            <div class="slide" aria-label="Vista previa de la diapositiva">
+            <div class="slide" id="slide" aria-label="Vista previa de la diapositiva">
+              <div class="slide-zbar" aria-hidden="true"><span id="slide-zbar-text"></span><span class="slide-zbull"></span></div>
               <div class="slide-panel">
                 <div class="slide-band" id="slide-campaign"></div>
                 <div class="slide-loc"><span class="pin" aria-hidden="true"></span><div><div id="slide-location"></div><div id="slide-format" class="slide-format"></div></div></div>
@@ -135,6 +137,7 @@ if(window.top!==window.self)document.documentElement.classList.add("embebido");
         <h2>4. Descargar y entregar</h2>
         <div class="row">
           <label class="field grow"><span>Título de la presentación</span><input id="ppt-title" type="text" placeholder="Ej. MP BUEN FIN PREVIA"></label>
+          <label class="field"><span>Plantilla</span><select id="ppt-template"><option value="beeyond" selected>Beeyond</option><option value="zetabe">Zetabé</option></select></label>
           <label class="field"><span>Calidad de las fotos</span><select id="ppt-quality"><option value="original" selected>Original (sin reducir)</option><option value="ligera">Ligera (archivo más pequeño)</option></select></label>
         </div>
         <div id="ppt-plan" class="msg" hidden></div>
@@ -144,7 +147,7 @@ if(window.top!==window.self)document.documentElement.classList.add("embebido");
           <button id="export" type="button" class="btn">Descargar ZIP de fotos renombradas</button>
         </div>
         <p class="note"><b>Actualizar PPT cargada:</b> conserva tu presentación tal cual y solo agrega, en el orden del plan, las ubicaciones que le faltan y reemplaza las que estaban como <em>Pendiente</em> y ya tienen fotos.<br>
-        <b>PPT completa nueva:</b> una diapositiva por cada ubicación del plan con el diseño de Beeyond; sin fotos = <em>Pendiente</em>. Con calidad <b>Original</b> las fotos van tal cual (sin reducir ni recomprimir) si ya son 4:3; si no, se recortan a 4:3 conservando su resolución. <b>Ligera</b> las reduce a 1400 px para un archivo más pequeño.<br>
+        <b>PPT completa nueva:</b> una diapositiva por cada ubicación del plan con la plantilla elegida; sin fotos = <em>Pendiente</em>. <b>Zetabé</b> lleva además portada, separador DOOH y cierre, y en la barra amarilla "Nº. CIUDAD FORMATO - UBICACIÓN". Si cargaste una PPT ya hecha, al actualizarla se usa su misma plantilla. Con calidad <b>Original</b> las fotos van tal cual (sin reducir ni recomprimir) si ya son 4:3; si no, se recortan a 4:3 conservando su resolución. <b>Ligera</b> las reduce a 1400 px para un archivo más pequeño.<br>
         <b>ZIP:</b> todas las fotos vinculadas, renombradas con el Nombre Crudos y copiadas tal cual, sin recomprimir.</p>
       </section>
     </div>

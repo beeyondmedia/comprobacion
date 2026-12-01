@@ -14,6 +14,20 @@ const ESTATUS_TXT = [[/^CON OBSERVACI[OÓ]N(ES)?$/i, "Con observaciones"], [/^EN
 const PRIORIDAD = { "Pendiente": 1, "En revisión": 2, "Con observaciones": 3 };
 export function estatusDe(t) { const x = String(t || "").trim(); const f = ESTATUS_TXT.find(([re]) => re.test(x)); return f ? f[1] : ""; }
 const IGNORAR_TXT = /^(VER EN GOOGLE MAPS|CAMPA[NÑ]A|COMPROBACI[OÓ]N|REPORTE|MERCADO LIBRE|PREVIA|DURANTE)\b/i;
+// Plantilla Zetabé: portada, separador (DOOH) y cierre (TKS) no son ubicaciones.
+const ZB_EXTRA = /\bname="ZB-(PORTADA|SEPARADOR|CIERRE)"/;
+const ZB_EXTRA_TXT = /^(D?OOH|TKS|THKS|THANKS|GRACIAS)$/i;
+const ZB_AMARILLOS = /val="(F6BD29|FDC62C|FDC62B|FFD200|F6BE29|FCC62C)"/i;
+// Diapositiva de ubicación con la plantilla Zetabé: barra amarilla a todo lo ancho arriba con la ubicación
+// ("CDMX CARTELERA DIGITAL - …") y las fotos debajo, a todo lo ancho.
+function esZetabe(xml, W, H) {
+  if (/\bname="ZB-(BARRA|UBICACION)"/.test(xml)) return true;
+  for (const m of xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)) {
+    const g = xfrm(m[0]);
+    if (g && g.y <= H * 0.03 && g.cx >= W * 0.85 && g.cy <= H * 0.3 && ZB_AMARILLOS.test(m[0].split("<p:txBody>")[0])) return true;
+  }
+  return false;
+}
 
 export async function readPptx(file) {
   if (!window.JSZip) throw new Error("No se cargó el lector de PowerPoint. Recarga la página.");
@@ -51,6 +65,8 @@ export async function parsePptx(zip) {
   for (const [i, path] of order.entries()) {
     const xml = await txt(path);
     if (/<p:sld\b[^>]*\bshow="0"/.test(xml)) continue; // diapositiva oculta
+    if (ZB_EXTRA.test(xml)) continue;                    // portada, separador o cierre de Zetabé
+    const zb = esZetabe(xml, W, H);
     const relsXml = await txt(path.replace(/slides\/(slide\d+\.xml)$/, "slides/_rels/$1.rels"));
     const rels = new Map([...relsXml.matchAll(/<Relationship\b[^>]*>/g)].map((m) => [attr(m[0], "Id"), attr(m[0], "Target") || ""]));
     const pics = [], textos = [];
@@ -67,6 +83,7 @@ export async function parsePptx(zip) {
     let estatusPpt = "", comentarioPpt = "";
     for (const m of xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)) {
       const b = m[0], g = xfrm(b);
+      if (/<p:ph\b[^>]*type="(sldNum|dt|ftr)"/.test(b)) continue;   // número de diapositiva, fecha, pie
       const paras = [...b.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map((p) => [...p[1].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map((x) => unxml(x[1])).join(""))
         .map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
       // Recuadro de estatus que pone la app de Testigos ("BT-ESTATUS"): 1er párrafo = estatus, el resto = comentario.
@@ -80,7 +97,9 @@ export async function parsePptx(zip) {
       const t = paras.join(" ").replace(/\s+/g, " ").trim();
       if (t && g) textos.push({ ...g, t });
     }
-    slides.push({ n: i + 1, pics, textos, estatusPpt, comentarioPpt });
+    // Separador o cierre hecho a mano con la plantilla Zetabé (solo "DOOH" o "TKS"): no es ubicación.
+    if (textos.length && textos.every((t) => ZB_EXTRA_TXT.test(t.t))) continue;
+    slides.push({ n: i + 1, pics, textos, estatusPpt, comentarioPpt, zb });
   }
   // Imágenes que se repiten en el mismo lugar en la mayoría de las diapositivas = plantilla (logos, fondos)
   const sig = (p) => [Math.round(p.x / 2e4), Math.round(p.y / 2e4), Math.round(p.cx / 2e4), Math.round(p.cy / 2e4), /\.jpe?g$/i.test(p.media) ? "j" : "o"].join(",");
@@ -92,7 +111,8 @@ export async function parsePptx(zip) {
       const a = p.cx * p.cy, cxm = p.x + p.cx / 2;
       if (a < area * 0.03) return false;              // íconos, logos
       if (a > area * 0.6) return false;               // fondo a toda la diapositiva
-      if (cxm < W * 0.4) return false;                // lado izquierdo: encabezado, mapa, fondo del texto
+      if (s.zb) { if (p.y + p.cy / 2 < H * 0.2) return false; }   // Zetabé: fotos debajo de la barra, a todo lo ancho
+      else if (cxm < W * 0.4) return false;           // lado izquierdo: encabezado, mapa, fondo del texto
       const foto = /\.(jpe?g|jfif|heic|webp)$/i.test(p.media);
       const plantilla = slides.length >= 4 && (freq.get(sig(p)) || 0) >= slides.length * 0.8 && !foto;
       return !plantilla;
@@ -101,6 +121,9 @@ export async function parsePptx(zip) {
     // de la izquierda fuera del encabezado (el título de la campaña) y que no sea solo la ciudad.
     const NUM = /^\s*\d+\s*[.)-]/, CIUDAD = /^(CDMX|GDL|MTY|EDOMEX|MONTERREY|GUADALAJARA|CIUDAD DE MEXICO|ESTADO DE MEXICO|[A-Z]{2,5})$/i;
     const cand = s.textos.filter((t) => !IGNORAR_TXT.test(t.t) && !CIUDAD.test(t.t.trim()));
+    // Zetabé: la ubicación es el texto de la barra de arriba.
+    const barra = s.zb ? cand.filter((t) => t.y + t.cy / 2 < H * 0.22).sort((a, b) => b.t.length - a.t.length)[0] : null;
+    if (barra) return { n: s.n, texto: barra.t, fotos: fotos.length, estatusPpt: s.estatusPpt, comentarioPpt: s.comentarioPpt };
     const izq = cand.filter((t) => t.x + t.cx / 2 < W * 0.45);
     const byLen = (a, b) => b.t.length - a.t.length;
     const pick = izq.filter((t) => NUM.test(t.t)).sort(byLen)[0] || cand.filter((t) => NUM.test(t.t)).sort(byLen)[0]

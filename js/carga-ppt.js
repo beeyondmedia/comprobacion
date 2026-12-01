@@ -17,7 +17,7 @@ const STEPS = ["Periodo y archivo", "Revisión", "Listo"];
 const ST_PILL = { "Con observaciones": "p-Con-observaciones", "En revisión": "p-En-revisión", "Pendiente": "p-Pendiente" };
 const ST_RANK = { "Pendiente": 1, "En revisión": 2, "Con observaciones": 3 };
 const ESPACIOS = ["CALLE", "CENTRO COMERCIAL", "AEROPUERTO"];
-const VENUES = ["PARABUS", "KIOSCO", "BIOBOX", "MEGA VALLA", "CARTELERA DIGITAL", "LANDMARK", "ARCO DIGITAL", "MUPI", "TOTEM", "PANTALLA", "VIDEO WALL", "PUENTE"];
+const VENUES = ["PARABUS", "KIOSCO", "BIOBOX", "MEGA VALLA", "VALLA DIGITAL", "VALLA", "CARTELERA DIGITAL", "LANDMARK", "ARCO DIGITAL", "MUPI", "TOTEM", "PANTALLA", "VIDEO WALL", "PUENTE"];
 // "68. Parabus CERVANTES SAAVEDRA" -> { sop: "PARABUS", ub: "CERVANTES SAAVEDRA" }
 function partirTexto(t) {
   let u = textoUbicacion(t).replace(/^(CDMX|GDL|MTY)[\s_-]+/i, "");
@@ -55,7 +55,7 @@ export function viewCargaPpt(main) {
       <label class="field"><span>Periodo</span><select id="pPer"></select></label></div>
       <div class="note" id="pInfo">Solo se buscan las ubicaciones de ese periodo.</div></div>
     <div class="drop" id="pdrop"><b>Sube la presentación de comprobación (.pptx)</b><span class="note">Arrastra el archivo aquí o</span><label class="btn primary">Elegir archivo<input type="file" id="pdrop-in" accept=".pptx" hidden></label><div id="pmsg" class="note" hidden></div></div>
-    <div class="panel note">La app lee cada diapositiva: toma el nombre de la ubicación del cuadro de texto de la izquierda y cuenta las fotos de la campaña (las imágenes grandes); fondos, logos, íconos y mapas no cuentan. Antes de guardar te muestra lo que encontró para que lo revises. Se marcan Foto 1…N (máximo 5), "En PPT: Sí" y "En Drive: Sí", y el soporte queda como Comprobado (✔); los que están "Con observaciones" conservan ese estatus. Si la diapositiva trae el recuadro de estatus de la app de Testigos (Con observaciones, En revisión o Pendiente), se usa ese estatus y su texto se agrega a Comentarios.</div></div>`;
+    <div class="panel note">La app lee cada diapositiva: toma el nombre de la ubicación del cuadro de texto de la izquierda (en la plantilla Zetabé, de la barra amarilla de arriba) y cuenta las fotos de la campaña (las imágenes grandes); fondos, logos, íconos y mapas no cuentan, ni la portada, el separador DOOH o el cierre de Zetabé. Antes de guardar te muestra lo que encontró para que lo revises. Se marcan Foto 1…N (máximo 5), "En PPT: Sí" y "En Drive: Sí", y el soporte queda como Comprobado (✔); los que están "Con observaciones" conservan ese estatus. Si la diapositiva trae el recuadro de estatus de la app de Testigos (Con observaciones, En revisión o Pendiente), se usa ese estatus y su texto se agrega a Comentarios.</div></div>`;
     const fillPer = () => {
       const lst = pers.filter((p) => p.campana === camp);
       if (!lst.some((p) => p.id === pid)) pid = lst.length === 1 ? lst[0].id : "";

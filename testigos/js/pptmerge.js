@@ -3,7 +3,7 @@
 // (no se carga la presentación completa en memoria; solo se leen sus XML).
 import { openZip, readEntry, buildZip, newEntry } from './zip.js';
 import { norm } from './core.js';
-import { parseCrudos, slideTexts, renderPpt, download, PPTX_TYPE } from './ppt.js';
+import { parseCrudos, slideTexts, zetabeTitle, renderPpt, download, PPTX_TYPE } from './ppt.js';
 
 const attr = (s, n) => (s.match(new RegExp(`\\b${n}="([^"]*)"`)) || [])[1];
 const unxml = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
@@ -21,6 +21,29 @@ function resolve(base, target) {   // base: 'ppt/slides/slide1.xml', target: '..
 function xfrm(block) {
   const off = block.match(/<a:off\b[^>]*>/), ext = block.match(/<a:ext\b[^>]*>/);
   return off && ext ? { x: +attr(off[0], 'x'), y: +attr(off[0], 'y'), cx: +attr(ext[0], 'cx'), cy: +attr(ext[0], 'cy') } : null;
+}
+
+// ¿Diapositiva de ubicación con la plantilla Zetabé? La que genera la app trae la barra "ZB-BARRA";
+// una hecha a mano con la plantilla trae una barra amarilla a todo lo ancho arriba.
+const ZB_AMARILLOS = /val="(F6BD29|FDC62C|FDC62B|FFD200|F6BE29|FCC62C)"/i;
+export function zetabeBar(xml, W, H) {
+  if (/\bname="ZB-(BARRA|UBICACION)"/.test(xml)) return true;
+  for (const m of xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)) {
+    const g = xfrm(m[0]);
+    if (g && g.y <= H * 0.03 && g.cx >= W * 0.85 && g.cy <= H * 0.3 && ZB_AMARILLOS.test(m[0].split('<p:txBody>')[0])) return true;
+  }
+  return false;
+}
+// Texto de la barra de Zetabé (el de arriba, más largo).
+function zetabeBarText(xml, H) {
+  let best = '';
+  for (const m of xml.matchAll(/<p:sp>[\s\S]*?<\/p:sp>/g)) {
+    const g = xfrm(m[0]);
+    if (!g || g.y + g.cy / 2 > H * 0.22) continue;
+    const t = [...m[0].matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)].map(p => [...p[1].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(x => unxml(x[1])).join('')).join(' ').replace(/\s+/g, ' ').trim();
+    if (t.length > best.length) best = t;
+  }
+  return best;
 }
 
 export async function analyzePpt(file) {
@@ -41,6 +64,7 @@ export async function analyzePpt(file) {
     const path = resolve('ppt/presentation.xml', rel.target);
     const relsPath = path.replace(/([^/]+)$/, '_rels/$1.rels');
     const xml = await text(path);
+    const zb = zetabeBar(xml, W, H);
     const srels = rels(await text(relsPath));
     const relTarget = new Map(srels.map(r => [r.id, r.target]));
     const photoPics = [];   // fotos de la diapositiva, en orden de lectura (para completarla sin perderlas)
@@ -51,23 +75,27 @@ export async function analyzePpt(file) {
       // Foto en marcador de imagen sin posición propia (hereda la del diseño): cuenta como foto.
       if (!g) { if (/<p:ph\b/.test(p[0]) && media) photoPics.push({ media, x: 0, y: 1e12 + photoPics.length }); continue; }
       const a = g.cx * g.cy, cx = g.x + g.cx / 2;
-      // Fotos = imágenes grandes del lado derecho; panel, íconos y logo no cuentan.
-      if (a >= W * H * 0.03 && a <= W * H * 0.6 && cx >= W * 0.4) photoPics.push({ media, x: g.x, y: g.y });
+      // Fotos = imágenes grandes del lado derecho (Zetabé: debajo de la barra, a todo lo ancho);
+      // panel, íconos y logo no cuentan.
+      const cy = g.y + g.cy / 2;
+      if (a >= W * H * 0.03 && a <= W * H * 0.6 && (zb ? cy >= H * 0.2 : cx >= W * 0.4)) photoPics.push({ media, x: g.x, y: g.y });
     }
     photoPics.sort((a, b) => (Math.abs(a.y - b.y) > 200000 ? a.y - b.y : a.x - b.x));
     const photos = photoPics.length;
     const texts = [...xml.matchAll(/<a:p>([\s\S]*?)<\/a:p>/g)]
       .map(p => [...p[1].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(x => unxml(x[1])).join('').trim()).filter(Boolean);
-    const loc = texts.find(t => /^\d+\s*\./.test(t)) || '';
+    const loc = texts.find(t => /^\d+\s*\./.test(t)) || (zb ? zetabeBarText(xml, H) : '');
     slides.push({
       sldId: m[0], rid, path, relsPath, rels: srels,
       layout: srels.find(r => r.type.endsWith('/slideLayout'))?.target,
       media: srels.filter(r => r.type.endsWith('/image')).map(r => resolve(path, r.target)),
       number: (loc.match(/^(\d+)/) || [])[1] || '', loc, photos, photoPics,
-      pending: photos === 0, hidden: /<p:sld\b[^>]*\bshow="0"/.test(xml),
+      pending: photos === 0, hidden: /<p:sld\b[^>]*\bshow="0"/.test(xml), zetabe: zb,
+      cierre: /\bname="ZB-CIERRE"/.test(xml) || texts.some(t => /^(TKS|THKS|THANKS|GRACIAS)$/i.test(t)),
     });
   }
-  return { file, zip, byName, pres, presRels, W, H, slides, name: file.name };
+  const template = slides.some(s => s.zetabe) ? 'zetabe' : 'beeyond';
+  return { file, zip, byName, pres, presRels, W, H, slides, name: file.name, template };
 }
 
 // Relaciona cada ubicación del plan con sus diapositivas (puede tener varias si lleva más de
@@ -77,9 +105,13 @@ export function matchSites(analysis, sites) {
   const used = new Set();
   for (const site of sites) {
     const num = parseCrudos(site.title).number;
-    const loc = norm(slideTexts(site).location);
+    const loc = norm(slideTexts(site).location), zloc = norm(zetabeTitle(site));
+    const place = norm(String(site.location || site.title));
+    // Zetabé hecha a mano: "VALLA DIGITAL - HAMBURGO 49…" (sin número ni ciudad) -> se compara la dirección.
+    const zPlace = s => s.zetabe && s.loc.includes(' - ') ? norm(s.loc.split(' - ').slice(1).join(' - ')) : '';
     let list = num ? analysis.slides.filter(s => !used.has(s) && s.number === num) : [];
-    if (!list.length) list = analysis.slides.filter(s => !used.has(s) && s.loc && norm(s.loc) === loc);
+    if (!list.length) list = analysis.slides.filter(s => !used.has(s) && s.loc && [loc, zloc].includes(norm(s.loc)));
+    if (!list.length && place) list = analysis.slides.filter(s => !used.has(s) && s.loc && zPlace(s) === place);
     list.forEach(s => used.add(s));
     bySite.set(site.title, list);
   }
@@ -146,7 +178,8 @@ export async function updatePpt(opts) {
     const _offset = a.type === 'append' ? all : a.type === 'fill' ? all - a.slide.photos : 0;
     return { ...a.site, _existing: existing, _fillCodes: a.codes, _noStatus: !a.first, _offset };
   });
-  const gen = await renderPpt({ ...opts, sites: toRender });
+  // Las diapositivas nuevas van con la plantilla de la PPT cargada (sin portada, separador ni cierre: ya los tiene).
+  const gen = await renderPpt({ ...opts, sites: toRender, template: analysis.template, noExtras: true });
   const g = await openZip(gen.blob);
   const gBy = new Map(g.entries.map(e => [e.name, e]));
   const gText = async n => (await readEntry(g, gBy.get(n))).text();
@@ -154,7 +187,8 @@ export async function updatePpt(opts) {
   const base = analysis;
   const replaced = new Set(['ppt/presentation.xml', 'ppt/_rels/presentation.xml.rels', '[Content_Types].xml', 'docProps/app.xml']);
   const extra = [];
-  const layout = base.slides.find(s => s.layout)?.layout || '../slideLayouts/slideLayout1.xml';
+  const layout = (base.template === 'zetabe' ? base.slides.find(s => s.layout && s.zetabe) : null)?.layout
+    || base.slides.find(s => s.layout)?.layout || '../slideLayouts/slideLayout1.xml';
   const stamp = Date.now().toString(36);
   let nextSlide = Math.max(0, ...[...base.byName.keys()].map(n => +((n.match(/^ppt\/slides\/slide(\d+)\.xml$/) || [])[1] || 0))) + 1;
   let nextSldId = Math.max(255, ...[...base.pres.matchAll(/<p:sldId\b[^>]*\bid="(\d+)"/g)].map(m => +m[1])) + 1;
@@ -232,6 +266,8 @@ export async function updatePpt(opts) {
   // Inserta las ubicaciones que faltaban en el orden del plan: después de la ubicación anterior que ya esté.
   const firstMatched = order.findIndex(id => base.slides.some(s => s.sldId === id && [...match.values()].some(l => l.includes(s))));
   let anchor = firstMatched < 0 ? order.length - 1 : firstMatched - 1;
+  // Zetabé sin ninguna ubicación reconocida: las nuevas van antes del cierre (TKS).
+  if (firstMatched < 0 && base.slides.length && base.slides[base.slides.length - 1].cierre) anchor = order.length - 2;
   for (const site of opts.sites) {
     const slides = match.get(site.title);
     if (slides && slides.length) { anchor = Math.max(...slides.map(s => order.indexOf(s.sldId))); continue; }

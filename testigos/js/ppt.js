@@ -1,6 +1,10 @@
-// Genera el PPT de testigos en el navegador con PptxGenJS (copia local en js/vendor),
-// con el diseño de las presentaciones de Beeyond (ej. "MP BUEN FIN PREVIA"):
-// panel coral a la izquierda con título, ubicación, tipo de medio y ciudad; 4 fotos en cuadrícula.
+// Genera el PPT de testigos en el navegador con PptxGenJS (copia local en js/vendor).
+// Dos plantillas (se elige en la app):
+// - Beeyond (ej. "MP BUEN FIN PREVIA"): panel coral a la izquierda con título, ubicación, tipo de medio
+//   y ciudad; fotos a la derecha.
+// - Zetabé ("TEMPLATE TESTIGOS ZETABE - INTERNO"): portada, separador DOOH, una barra amarilla arriba con
+//   "Nº. CIUDAD FORMATO - UBICACIÓN", fotos a todo lo ancho debajo y cierre TKS. Lleva su letra
+//   (Sofia Sans Extra Condensed) incrustada en el archivo.
 // Una diapositiva por ubicación del plan, en el orden del plan.
 import { readEntry, openZip, buildZip, newEntry } from './zip.js';
 import { siteStatus, safeName } from './core.js';
@@ -17,7 +21,24 @@ const CENTER_X = (GRID[0].x + GRID[1].x + PHOTO_W) / 2;   // centro horizontal d
 // Acomodo de fotos según cuántas lleva la diapositiva (pulgadas; todas 4:3 y centradas):
 // 1 = una grande · 2 = una arriba de otra · 3 = dos arriba y una centrada abajo · 4 = cuadrícula.
 export const MAX_POR_DIAP = 6;
-export function photoLayout(n) {
+export const PLANTILLAS = { beeyond: 'Beeyond', zetabe: 'Zetabé' };
+const plantilla = t => (t === 'zetabe' ? 'zetabe' : 'beeyond');
+
+// Zetabé: fotos debajo de la barra amarilla, a todo lo ancho; abajo queda una franja para el estatus
+// (a la derecha va el logo ZB).
+const ZB = { top: 1.17, bottom: 4.8, left: 0.4, right: 9.6, gap: 0.12, gapX: 0.15 };
+function photoLayoutZetabe(n) {
+  const H = ZB.bottom - ZB.top, W = ZB.right - ZB.left, cx = (ZB.left + ZB.right) / 2;
+  const row = (k, h, y) => { const w = h * 4 / 3, x0 = cx - (k * w + (k - 1) * ZB.gapX) / 2; return Array.from({ length: k }, (_, i) => ({ x: x0 + i * (w + ZB.gapX), y, w, h })); };
+  const fit = k => Math.min(H, ((W - (k - 1) * ZB.gapX) / k) * 3 / 4);   // alto de k fotos en una fila
+  if (n <= 3) { const h = fit(Math.max(1, n)); return row(Math.max(1, n), h, ZB.top + (H - h) / 2).slice(0, Math.max(n, 0)); }
+  const h = (H - ZB.gap) / 2, y2 = ZB.top + h + ZB.gap;
+  if (n === 4) return [...row(2, h, ZB.top), ...row(2, h, y2)];
+  return [...row(3, h, ZB.top), ...row(n - 3, h, y2)];
+}
+
+export function photoLayout(n, tpl) {
+  if (plantilla(tpl) === 'zetabe') return photoLayoutZetabe(Math.min(MAX_POR_DIAP, n));
   if (n >= 5) {
     // 5 o 6: tres filas de 2 del mismo tamaño (4:3), a todo el alto del área de fotos y centradas;
     // con 5, la última fila lleva 1 centrada.
@@ -133,6 +154,14 @@ export function slideTexts(site) {
   };
 }
 
+// Texto de la barra amarilla de Zetabé: "29. CDMX CARTELERA DIGITAL - HAMBURGO 49".
+export function zetabeTitle(site) {
+  const p = parseCrudos(site.title), t = slideTexts(site);
+  const place = String(site.location || site.title).trim().toUpperCase();
+  const head = [t.city, t.format].filter(Boolean).join(' ');
+  return (p.number ? p.number + '. ' : '') + (head ? head + ' - ' : '') + place;
+}
+
 // Fotos y recuadro de estatus de una diapositiva. Solo van las fotos que elegiste:
 // sin selección, la diapositiva lleva espacios vacíos para insertarlas a mano.
 // Si son más que "Fotos por diapositiva", la ubicación continúa en otra diapositiva igual.
@@ -155,15 +184,19 @@ export const STATUS_COLORS = { 'Con observaciones': 'E63E5A', 'En revisión': 'B
 // Recuadro que lee la app de Comprobación: se llama "BT-ESTATUS"; 1er párrafo = estatus, 2º = comentario.
 // Va en el panel coral, debajo de la ubicación, para no ocupar el lugar de una foto.
 export const STATUS_BOX = { x: E(248351), y: 3.55, w: 2.92, h: 1.25 };
-function addStatusCard(slide, { estatus, comentario }) {
-  const color = STATUS_COLORS[estatus] || '7A7A7A', b = STATUS_BOX;
+// En Zetabé va en la franja de abajo, debajo de las fotos.
+const STATUS_BOX_ZB = { x: ZB.left, y: 4.9, w: 8.9, h: 0.55 };
+export const statusBox = tpl => (plantilla(tpl) === 'zetabe' ? STATUS_BOX_ZB : STATUS_BOX);
+function addStatusCard(slide, { estatus, comentario }, tpl) {
+  const color = STATUS_COLORS[estatus] || '7A7A7A', b = statusBox(tpl), zb = plantilla(tpl) === 'zetabe';
+  const small = zb ? (comentario.length > 200 ? 7 : 8) : (comentario.length > 140 ? 7 : comentario.length > 80 ? 8 : 9);
   slide.addText([
-    { text: estatus.toUpperCase(), options: { bold: true, fontSize: 11, color, breakLine: true } },
-    { text: comentario, options: { fontSize: comentario.length > 140 ? 7 : comentario.length > 80 ? 8 : 9, color: '33414E' } },
+    { text: estatus.toUpperCase(), options: { bold: true, fontSize: zb ? 10 : 11, color, breakLine: true } },
+    { text: comentario, options: { fontSize: small, color: '33414E' } },
   ], {
     shape: 'rect', x: b.x, y: b.y, w: b.w, h: b.h, objectName: 'BT-ESTATUS',
     fill: { color: 'FFFFFF' }, line: { color, width: 1.5 },
-    align: 'left', valign: 'middle', fontFace: FONT, margin: 6, paraSpaceAfter: 3, fit: 'shrink',
+    align: 'left', valign: 'middle', fontFace: zb ? 'Arial' : FONT, margin: zb ? 4 : 6, paraSpaceAfter: zb ? 1 : 3, fit: 'shrink',
   });
 }
 
@@ -171,7 +204,11 @@ function addStatusCard(slide, { estatus, comentario }) {
  * opts: { title, fileName, sites, selected: Map title->codes, perSlide, zip, entryByName, onProgress }
  */
 const ASSETS = ['panel.png', 'header.png', 'header-icon.png', 'corner.png', 'pin.png', 'logo.png'];
-const loadAssets = async () => Object.fromEntries((await Promise.all(ASSETS.map(asset))).map((d, i) => [ASSETS[i], d]));
+const ASSETS_ZB = ['logo-portada.png', 'toro.png', 'zb.png', 'zb-negro.png', 'huella-1.png', 'huella-2.png', 'toro-blanco.png', 'logo-blanco.png'].map(n => 'zetabe/' + n);
+const loadAssets = async tpl => {
+  const list = plantilla(tpl) === 'zetabe' ? ASSETS_ZB : ASSETS;
+  return Object.fromEntries((await Promise.all(list.map(asset))).map((d, i) => [list[i].replace(/^zetabe\//, ''), d]));
+};
 function newDeck(title) {
   const pptx = new window.PptxGenJS();
   pptx.layout = 'LAYOUT_16x9';      // 10 x 5.625 in, igual que la plantilla
@@ -206,12 +243,54 @@ function drawFrame(slide, site, title, A, withMaps = false) {
   slide.addImage({ data: A['logo.png'], x: E(8712403), y: E(4673498), w: E(557601), h: E(124358), rotate: 270 });
 }
 
-// Diseños con N marcadores de imagen (1 a 4), acomodados como las fotos.
-function defineFotoLayouts(pptx) {
+// ---------------------------------------------------------------- Zetabé
+const ZB_FONT = 'Sofia Sans Extra Condensed Black';
+const ZB_YELLOW = 'F6BD29', ZB_INK = '231E1F';
+// Tamaño de letra de la barra: 36 pt como la plantilla y más chico si el texto no cabe en 2 renglones.
+export const zetabeFontSize = text => Math.max(16, Math.min(36, Math.floor(3000 / Math.max(1, String(text).length))));
+function drawFrameZetabe(slide, site, A, withMaps = false) {
+  const text = zetabeTitle(site);
+  slide.background = { color: 'FFFFFF' };
+  slide.addShape('rect', { x: 0, y: 0, w: 10, h: E(960600), fill: { color: ZB_YELLOW }, line: { type: 'none' }, objectName: 'ZB-BARRA' });
+  slide.addText(text, {
+    x: 0, y: 0, w: E(8286000), h: E(960600), objectName: 'ZB-UBICACION', isTextBox: true,
+    fontFace: ZB_FONT, bold: true, fontSize: zetabeFontSize(text), color: ZB_INK, valign: 'middle', align: 'left',
+    margin: [7, 7, 4, 4], lineSpacingMultiple: 0.8,
+  });
+  slide.addImage({ data: A['toro.png'], x: E(8286003), y: 0, w: E(804310), h: E(960601), objectName: 'ZB-TORO' });
+  slide.addImage({ data: A['zb.png'], x: E(8659412), y: E(4590899), w: E(332188), h: E(400200), objectName: 'ZB-LOGO' });
+  if (withMaps && site.maps) {
+    const xmlUrl = u => String(u).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    slide.addText([{ text: 'Ver en Google Maps', options: { hyperlink: { url: xmlUrl(site.maps), tooltip: 'Abrir en Google Maps' }, color: '555555', underline: { style: 'sng', color: '555555' } } }],
+      { x: ZB.left, y: 5.05, w: 2, h: 0.3, fontSize: 10, fontFace: 'Arial', margin: 0, objectName: 'BT-MAPS' });
+  }
+}
+// Portada, separador y cierre (como la plantilla). Llevan nombre "ZB-…" para que Control las salte.
+function zetabeCover(pptx, A) {
+  const s = pptx.addSlide(); s.background = { color: 'FDC62B' };
+  s.addImage({ data: A['logo-portada.png'], x: E(2816939), y: E(1199617), w: E(4070740), h: E(1821230), objectName: 'ZB-PORTADA' });
+  s.addShape('line', { x: E(1399232), y: E(3449171), w: E(6025200), h: 0, line: { color: '000000', width: 0.75, transparency: 60 } });
+}
+function zetabeDivider(pptx, A, label = 'DOOH') {
+  const s = pptx.addSlide(); s.background = { color: 'FDC62C' };
+  s.addImage({ data: A['huella-1.png'], x: E(1255426), y: E(2434726), w: E(2351799), h: E(2223171), rotate: 5.65, objectName: 'ZB-SEPARADOR' });
+  s.addImage({ data: A['huella-2.png'], x: E(5526292), y: E(-50475), w: E(2351800), h: E(2374873), objectName: 'ZB-HUELLA' });
+  s.addText(label, { x: E(1663263), y: E(2285400), w: E(5812800), h: E(572700), fontFace: ZB_FONT, bold: true, fontSize: 36, color: ZB_INK, align: 'center', valign: 'middle', margin: 0 });
+  s.addImage({ data: A['zb-negro.png'], x: E(8713475), y: E(4673201), w: E(269650), h: E(322949) });
+}
+function zetabeClosing(pptx, A) {
+  const s = pptx.addSlide(); s.background = { color: '242021' };
+  s.addText('TKS', { x: E(2983938), y: E(1632901), w: E(2176200), h: E(1877700), fontFace: ZB_FONT, bold: true, fontSize: 110, color: 'FFD200', align: 'center', valign: 'top', margin: 7, objectName: 'ZB-CIERRE' });
+  s.addImage({ data: A['toro-blanco.png'], x: E(4885939), y: E(1781876), w: E(1274125), h: E(1323275) });
+  s.addImage({ data: A['logo-blanco.png'], x: E(3983850), y: E(3785477), w: E(1176300), h: E(526697) });
+}
+
+// Diseños con N marcadores de imagen (1 a 6), acomodados como las fotos.
+function defineFotoLayouts(pptx, tpl) {
   for (let n = 1; n <= MAX_POR_DIAP; n++) {
     pptx.defineSlideMaster({
-      title: 'BT_FOTOS_' + n, background: { color: 'F6F6F6' },
-      objects: photoLayout(n).map((b, i) => ({ placeholder: { options: { name: `foto${n}_${i + 1}`, type: 'body', x: b.x, y: b.y, w: b.w, h: b.h }, text: 'Foto ' + (i + 1) } })),
+      title: 'BT_FOTOS_' + n, background: { color: plantilla(tpl) === 'zetabe' ? 'FFFFFF' : 'F6F6F6' },
+      objects: photoLayout(n, tpl).map((b, i) => ({ placeholder: { options: { name: `foto${n}_${i + 1}`, type: 'body', x: b.x, y: b.y, w: b.w, h: b.h }, text: 'Foto ' + (i + 1) } })),
     });
   }
 }
@@ -224,14 +303,17 @@ function defineFotoLayouts(pptx) {
  */
 export async function renderPpt(opts) {
   await loadLib();
-  const A = await loadAssets();
+  const tpl = plantilla(opts.template), zb = tpl === 'zetabe';
+  const A = await loadAssets(tpl);
   const pptx = newDeck(opts.title);
-  defineFotoLayouts(pptx);
+  defineFotoLayouts(pptx, tpl);
   const n = Math.min(MAX_POR_DIAP, Math.max(1, opts.perSlide || 4));
   const slots = new Map();    // nº de diapositiva -> { n, from, base } para las que llevan espacios vacíos
   const photos = new Map();   // clave -> foto preparada (se cambia por la imagen mínima al empaquetar)
   const bySite = [];
   let slideNo = 0, done = 0, withPhotos = 0, key = 0;
+  // Zetabé: portada y separador DOOH (no al actualizar una PPT ya hecha: ya los tiene).
+  if (zb && !opts.noExtras) { zetabeCover(pptx, A); zetabeDivider(pptx, A); slideNo += 2; }
   for (const site of opts.sites) {
     // Fotos que ya tenía la diapositiva (PPT ya hecha) primero y luego las elegidas.
     const existing = (site._existing || []).map(src => ({ src }));
@@ -246,10 +328,10 @@ export async function renderPpt(opts) {
       const part = items.slice(a, b);
       const slide = part.length >= n ? pptx.addSlide() : pptx.addSlide({ masterName: 'BT_FOTOS_' + n });
       slideNo++; nums.push(slideNo);
-      drawFrame(slide, site, opts.title, A, opts.maps);
+      if (zb) drawFrameZetabe(slide, site, A, opts.maps); else drawFrame(slide, site, opts.title, A, opts.maps);
       // Los espacios sin foto quedan vacíos (marcadores de imagen) para insertarlas a mano.
       if (part.length < n) slots.set(slideNo, { n, from: part.length, base: safeName(site.title), offset: a + (site._offset || 0) });
-      const boxes = photoLayout(n);
+      const boxes = photoLayout(n, tpl);
       for (let i = 0; i < part.length; i++) {
         const it = part[i];
         let prep;
@@ -260,18 +342,19 @@ export async function renderPpt(opts) {
         const bx = boxes[i];
         slide.addImage({ data: tiny(prep.mime), x: bx.x, y: bx.y, w: bx.w, h: bx.h, altText: k });
       }
-      if (status && !opts.noStatus && !site._noStatus && nums.length === 1) addStatusCard(slide, status);
+      if (status && !opts.noStatus && !site._noStatus && nums.length === 1) addStatusCard(slide, status, tpl);
     }
     bySite.push(nums);
     opts.onProgress?.(++done, opts.sites.length);
   }
-  const blob = await finishDeck(await pptx.write({ outputType: 'arraybuffer' }), slots, photos);
+  if (zb && !opts.noExtras) { zetabeClosing(pptx, A); slideNo++; }
+  const blob = await finishDeck(await pptx.write({ outputType: 'arraybuffer' }), slots, photos, tpl);
   return { blob, slides: slideNo, withPhotos, pending: opts.sites.length - withPhotos, bySite };
 }
 
 // Termina el paquete: fotos reales en lugar de las imágenes mínimas, marcadores de imagen (tipo "pic")
 // en los diseños y en los espacios sin foto, y sin entradas de carpeta (algunas nubes fallan al abrirlas).
-async function finishDeck(buffer, slots, photos = new Map()) {
+async function finishDeck(buffer, slots, photos = new Map(), tpl = 'beeyond') {
   const g = await openZip(new Blob([buffer]));
   const byName = new Map(g.entries.map(e => [e.name, e]));
   const text = async e => (await readEntry(g, e)).text();
@@ -329,7 +412,7 @@ async function finishDeck(buffer, slots, photos = new Map()) {
         const l = byN.get(slot.n);
         // Cada marcador lleva su posición (así sirve aunque la diapositiva pase a otra presentación)
         // y se llama como el archivo esperado: Nombre Crudos_01, _02… (continúa en la siguiente diapositiva).
-        const ph = photoLayout(slot.n).map((b, k) => k < slot.from ? '' : `<p:sp><p:nvSpPr><p:cNvPr id="${900 + k}" name="${xmlEsc(slot.base + '_' + String(slot.offset + k + 1).padStart(2, '0'))}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="pic" idx="${l.idxs[k]}"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round(b.x * 914400)}" y="${Math.round(b.y * 914400)}"/><a:ext cx="${Math.round(b.w * 914400)}" cy="${Math.round(b.h * 914400)}"/></a:xfrm></p:spPr></p:sp>`).join('');
+        const ph = photoLayout(slot.n, tpl).map((b, k) => k < slot.from ? '' : `<p:sp><p:nvSpPr><p:cNvPr id="${900 + k}" name="${xmlEsc(slot.base + '_' + String(slot.offset + k + 1).padStart(2, '0'))}"/><p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr><p:nvPr><p:ph type="pic" idx="${l.idxs[k]}"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round(b.x * 914400)}" y="${Math.round(b.y * 914400)}"/><a:ext cx="${Math.round(b.w * 914400)}" cy="${Math.round(b.h * 914400)}"/></a:xfrm></p:spPr></p:sp>`).join('');
         // Quita los cuadros de texto que PptxGenJS copia del diseño y pone los marcadores de imagen.
         xml = xml.replace(/<p:sp>(?:(?!<\/p:sp>)[\s\S])*?<p:ph\b[\s\S]*?<\/p:sp>/g, '').replace('</p:spTree>', ph + '</p:spTree>');
       }
@@ -337,8 +420,41 @@ async function finishDeck(buffer, slots, photos = new Map()) {
     }
     items.push({ name: e.name, zip: g, entry: e });
   }
+  if (plantilla(tpl) === 'zetabe') await embedZetabeFonts(items, byName, g);
   items.sort((x, y) => (y.name === '[Content_Types].xml') - (x.name === '[Content_Types].xml'));
   return buildZip(items);
+}
+
+// Incrusta la letra de Zetabé (Sofia Sans Extra Condensed, licencia OFL) como en la plantilla original,
+// para que la PPT se vea igual en computadoras que no la tienen instalada.
+const ZB_FONTS = [
+  ['Sofia Sans Extra Condensed Black', [['bold', 'SofiaSansExtraCondensedBlack-bold'], ['boldItalic', 'SofiaSansExtraCondensedBlack-boldItalic']]],
+  ['Sofia Sans Extra Condensed', [['regular', 'SofiaSansExtraCondensed-regular'], ['bold', 'SofiaSansExtraCondensed-bold'], ['italic', 'SofiaSansExtraCondensed-italic'], ['boldItalic', 'SofiaSansExtraCondensed-boldItalic']]],
+];
+async function embedZetabeFonts(items, byName, g) {
+  const text = async n => (await readEntry(g, byName.get(n))).text();
+  const swap = (name, xml) => { const i = items.findIndex(x => x.name === name); items.splice(i, 1, newEntry(name, xml)); };
+  let pres = await text('ppt/presentation.xml');
+  let rels = await text('ppt/_rels/presentation.xml.rels'), ct = await text('[Content_Types].xml');
+  if (/<p:embeddedFontLst>/.test(pres)) return;
+  let k = 0, list = '';
+  for (const [face, variants] of ZB_FONTS) {
+    list += `<p:embeddedFont><p:font typeface="${face}"/>`;
+    for (const [style, file] of variants) {
+      const id = 'rIdZbFont' + (++k);
+      const bytes = new Uint8Array(await (await fetch(new URL('../assets/ppt/zetabe/fonts/' + file + '.fntdata', import.meta.url))).arrayBuffer());
+      items.push(newEntry('ppt/fonts/' + file + '.fntdata', bytes));
+      rels = rels.replace('</Relationships>', `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="fonts/${file}.fntdata"/></Relationships>`);
+      list += `<p:${style} r:id="${id}"/>`;
+    }
+    list += '</p:embeddedFont>';
+  }
+  // embeddedFontLst va después de notesSz (orden del esquema de PowerPoint).
+  pres = pres.replace(/(<p:notesSz\b[^>]*\/>)/, `$1<p:embeddedFontLst>${list}</p:embeddedFontLst>`);
+  if (!/<p:embeddedFontLst>/.test(pres)) return;
+  pres = pres.replace(/<p:presentation\b([^>]*)>/, (m, a) => /embedTrueTypeFonts=/.test(a) ? m : `<p:presentation${a} embedTrueTypeFonts="1">`);
+  if (!/Extension="fntdata"/.test(ct)) ct = ct.replace('</Types>', '<Default Extension="fntdata" ContentType="application/x-fontdata"/></Types>');
+  swap('ppt/presentation.xml', pres); swap('ppt/_rels/presentation.xml.rels', rels); swap('[Content_Types].xml', ct);
 }
 
 export const PPTX_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
@@ -360,8 +476,8 @@ export async function buildPpt(opts) {
 // ---------------------------------------------------------------- PPT en blanco (solo con el plan)
 // Una diapositiva por ubicación con el marco de Beeyond y N marcadores de imagen de PowerPoint
 // (ícono para insertar la foto con un clic; se ajusta sola al espacio).
-export async function buildBlankPpt({ title, sites, slots, fileName, onProgress }) {
-  const out = await renderPpt({ title, sites, perSlide: slots, selected: new Map(), noStatus: true, maps: true, onProgress });
+export async function buildBlankPpt({ title, sites, slots, fileName, onProgress, template }) {
+  const out = await renderPpt({ title, sites, perSlide: slots, selected: new Map(), noStatus: true, maps: true, onProgress, template });
   download(new Blob([out.blob], { type: PPTX_TYPE }), fileName);
   return { slides: sites.length };
 }

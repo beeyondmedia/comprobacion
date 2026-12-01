@@ -2,7 +2,7 @@ import { FIREBASE_CONFIG } from './config.js';
 import { recordsFromSheets, planFromSheets, indexArchive, reconcile, exportList, ledgerToList, ledgerFromList, mappingsFromList, suffix, siteStatus, suggest } from './core.js';
 import { openZip, readEntry, buildZip } from './zip.js';
 import { readXlsx } from './xlsx.js';
-import { buildPpt, buildBlankPpt, slideTexts, photoLayout, slideContent, chunks, MAX_FOTOS, STATUS_COLORS, STATUS_BOX } from './ppt.js';
+import { buildPpt, buildBlankPpt, slideTexts, zetabeTitle, photoLayout, slideContent, chunks, MAX_FOTOS, STATUS_COLORS, statusBox, PLANTILLAS } from './ppt.js';
 import { analyzePpt, matchSites, pptStatus as pptStatusRaw, planUpdate, updatePpt, faltantes, totalFotos } from './pptmerge.js';
 
 const $ = id => document.getElementById(id);
@@ -133,6 +133,8 @@ async function load() {
       state.entryByName = new Map(state.zip.entries.map(e => [e.name, e]));
     }
     state.ppt = state.files.ppt ? await parse('ppt', state.files.ppt) : null;
+    if (state.ppt) setTemplate(state.ppt.template, false);   // la vista previa sigue a la plantilla de la PPT cargada
+    else setTemplate(savedTemplate(), false);
     message('Conciliando y guardando numeración de la campaña…');
     const firma = KINDS.map(k => fileSig(state.files[k])).join('|');
     const out = await backend.updateCampaign(id, data => apply(data, firma));
@@ -282,7 +284,9 @@ function drawSites(jump = false) {
 
 function drawSlide() {
   const site = state.result.sites[state.current]; if (!site) return;
-  const t = slideTexts(site);
+  const t = slideTexts(site), tpl = previewTemplate();
+  $('slide').classList.toggle('zb', tpl === 'zetabe');
+  $('slide-zbar-text').textContent = zetabeTitle(site);
   $('slide-campaign').textContent = $('ppt-title').value.trim() || defaultTitle();
   $('slide-location').textContent = t.location; $('slide-format').textContent = t.format; $('slide-city').textContent = t.city;
   const grid = $('slide-grid'); grid.replaceChildren();
@@ -299,14 +303,14 @@ function drawSlide() {
   const status = siteStatus(site);
   const place = (slot, bx) => Object.assign(slot.style, { left: bx.x / 10 * 100 + '%', top: bx.y / 5.625 * 100 + '%', width: bx.w / 10 * 100 + '%', height: bx.h / 5.625 * 100 + '%' });
   // Acomodo de "Fotos por diapositiva"; los espacios sin foto quedan vacíos (en PowerPoint se llenan con un clic).
-  const boxes = photoLayout(n);
+  const boxes = photoLayout(n, tpl);
   part.forEach((photo, i) => {
     const slot = node('div', photo ? undefined : 'Foto que ya está en tu PPT', 'slot'); place(slot, boxes[i]);
     if (photo) slot.append(picture(photo)); grid.append(slot);
   });
   for (let i = part.length; i < n; i++) { const slot = node('div', `Foto ${a + i + 1} · espacio vacío`, 'slot empty'); place(slot, boxes[i]); grid.append(slot); }
   if (status && state.page === 0 && !lleno && !(parcial && pptSlide(site).length > 1)) {
-    const card = node('div', undefined, 'slot card'); place(card, STATUS_BOX);
+    const card = node('div', undefined, 'slot card'); place(card, statusBox(tpl));
     card.style.borderColor = '#' + STATUS_COLORS[status.estatus];
     const h = node('b', status.estatus.toUpperCase()); h.style.color = '#' + STATUS_COLORS[status.estatus];
     card.append(h, node('span', status.comentario)); grid.append(card);
@@ -423,6 +427,22 @@ async function exportZip() {
 }
 
 const titleKey = id => 'beeyond-ppt-title:' + id;
+// Plantilla de la PPT (Beeyond o Zetabé): se recuerda por campaña en este navegador.
+const templateKey = id => 'beeyond-ppt-plantilla:' + id;
+function savedTemplate() {
+  let v = null;
+  try { v = localStorage.getItem(templateKey(cid())); } catch { /* sin almacenamiento o sin campaña */ }
+  return PLANTILLAS[v] ? v : 'beeyond';
+}
+function setTemplate(v, remember = true) {
+  v = PLANTILLAS[v] ? v : 'beeyond';
+  $('ppt-template').value = v; $('blank-template').value = v;
+  if (remember) { try { localStorage.setItem(templateKey(cid()), v); } catch { /* sin almacenamiento o sin campaña */ } }
+  if (state.result) drawSlide();
+}
+const pptTemplate = () => $('ppt-template').value;
+// Vista previa: con PPT cargada se ve como quedarán las diapositivas que se agreguen (plantilla de esa PPT).
+const previewTemplate = () => pptTemplate();
 function defaultTitle() {
   let saved = null;
   try { saved = localStorage.getItem(titleKey(cid())); } catch { /* sin almacenamiento */ }
@@ -436,7 +456,7 @@ function pptTitle() {
 const safeFile = s => s.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-');
 const pptOpts = title => ({
   title, sites: state.result.sites, selected: state.selected,
-  perSlide: Number($('layout').value), zip: state.zip, entryByName: state.entryByName, quality: $('ppt-quality').value,
+  perSlide: Number($('layout').value), zip: state.zip, entryByName: state.entryByName, quality: $('ppt-quality').value, template: pptTemplate(),
   onProgress: (n, total) => message(typeof n === 'string' ? n : `Armando diapositivas… ${n} de ${total}`),
 });
 
@@ -446,7 +466,7 @@ async function exportPpt() {
     const title = pptTitle();
     message('Armando PPT…');
     const out = await buildPpt({ ...pptOpts(title), fileName: safeFile(title) + '.pptx' });
-    message(`PPT lista: ${plural(out.slides, 'diapositiva', 'diapositivas')} de ${plural(state.result.sites.length, 'ubicación', 'ubicaciones')} (${out.withPhotos} con fotos, ${out.pending} sin fotos elegidas).`, 'ok');
+    message(`PPT ${PLANTILLAS[pptTemplate()]} lista: ${plural(out.slides, 'diapositiva', 'diapositivas')} de ${plural(state.result.sites.length, 'ubicación', 'ubicaciones')} (${out.withPhotos} con fotos, ${out.pending} sin fotos elegidas).`, 'ok');
   } catch (e) { console.error(e); message(readError(e), 'err'); }
   finally { button.disabled = false; }
 }
@@ -464,7 +484,8 @@ async function exportBlank() {
     try { localStorage.setItem(titleKey(cid()), title); } catch { /* sin almacenamiento */ }
     const slots = Number($('blank-slots').value);
     message('Armando PPT en blanco…');
-    await buildBlankPpt({ title, sites, slots, fileName: safeFile(title) + ' (en blanco).pptx', onProgress: (n, t) => message(`Armando diapositivas… ${n} de ${t}`) });
+    const template = $('blank-template').value; setTemplate(template);
+    await buildBlankPpt({ title, sites, slots, template, fileName: safeFile(title) + ' (en blanco).pptx', onProgress: (n, t) => message(`Armando diapositivas… ${n} de ${t}`) });
     message(`PPT en blanco lista: ${plural(sites.length, 'diapositiva', 'diapositivas')} con ${plural(slots, 'espacio', 'espacios')} para fotos (plan: hoja ${state.sheets.plan})${skipped.length ? `; se omitieron ${plural(skipped.length, 'renglón', 'renglones')} sin Nombre Crudos propio (${[...new Set(skipped)].join(', ')})` : ''}. En PowerPoint, haz clic en el ícono de imagen de cada espacio para insertar la foto.`, 'ok');
   } catch (e) { console.error(e); message(explain(e), 'err'); }
   finally { button.disabled = false; }
@@ -542,13 +563,15 @@ async function start() {
   $('blank-box').ontoggle = () => { if ($('blank-box').open && !$('blank-title').value) { try { $('blank-title').value = defaultTitle(); } catch { /* sin campaña */ } } };
   $('site-filter').oninput = () => state.result && drawSites(true);
   $('ppt-title').oninput = () => state.result && drawSlide();
+  $('ppt-template').onchange = () => setTemplate($('ppt-template').value);
+  $('blank-template').onchange = () => setTemplate($('blank-template').value);
   $('layout').onchange = () => {
     if (!state.result) return;
     const site = state.result.sites[state.current];
     state.selected.set(site.title, (state.selected.get(site.title) || []).slice(0, Number($('layout').value)));
     drawFilters(); drawSites(); drawEditor(); drawDelivery();
   };
-  $('campaign').onchange = () => { const v = slug($('campaign').value); if (v) $('campaign').value = v; };
+  $('campaign').onchange = () => { const v = slug($('campaign').value); if (v) $('campaign').value = v; setTemplate(savedTemplate(), false); };
   $('campaign').oninput = () => {
     state.result = null; state.selected.clear(); $('ppt-title').value = '';
     for (const id of ['review', 'editor', 'delivery']) $(id).hidden = true;
