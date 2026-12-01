@@ -151,6 +151,8 @@ PPT ya hecha (opcional) ─┘                                                  
 
 Tomado de *MP BUEN FIN PREVIA*: diapositiva 16:9 con panel coral a la izquierda (título de la presentación, número y ubicación, tipo de medio y ciudad), fotos a la derecha y logo de Beeyond. Los gráficos están en `assets/ppt/`. Usa la fuente **Rubik** (debe estar instalada en la computadora que abre la PPT para verse igual).
 
+**Dos plantillas.** En el paso 4 (y en la PPT en blanco) eliges la **Plantilla**: *Beeyond* (la de arriba) o *Zetabé* (tomada de *TEMPLATE TESTIGOS ZETABE - INTERNO*). La app la recuerda por campaña en ese navegador. Zetabé lleva portada, separador **DOOH**, una diapositiva por ubicación con barra amarilla arriba ("29. CDMX CARTELERA DIGITAL - UBICACIÓN"), el toro y las fotos a todo lo ancho debajo (1 a 6, 4:3), el recuadro de estatus en la franja de abajo y el cierre **TKS**. Su letra (Sofia Sans Extra Condensed, licencia OFL) va incrustada en el archivo. Sus gráficos están en `assets/ppt/zetabe/`. Al **actualizar** una PPT ya hecha se usa la plantilla de esa PPT (se reconoce sola, también si se armó a mano con la plantilla de Zetabé).
+
 ### 7.2 Acomodo de las fotos (según *Fotos por diapositiva*)
 
 | Fotos por diapositiva | Acomodo |

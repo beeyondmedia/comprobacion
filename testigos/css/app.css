@@ -154,6 +154,14 @@ details.sec>.in{padding:0 14px 14px}
 .slot.empty{border:1px dashed #c8c8c8;font-size:1.3cqw}
 .slot.pend{left:34.9%;top:5.7%;width:59.5%;height:87.6%;border:1px dashed #c8c8c8;font-size:2.2cqw}
 .slide-logo{position:absolute;right:.6cqw;bottom:2cqw;writing-mode:vertical-rl;transform:rotate(180deg);color:#1f3b4b;font-weight:700;font-size:1.3cqw}
+/* vista previa con la plantilla Zetabé: barra amarilla arriba y fotos a todo lo ancho */
+.slide-zbar{display:none}
+.slide.zb{display:block;background:#fff}
+.slide.zb .slide-panel,.slide.zb .slide-logo{display:none}
+.slide.zb .slide-zbar{display:flex;align-items:center;justify-content:space-between;position:absolute;left:0;top:0;right:0;height:10.5cqw;background:#f6bd29;color:#231e1f}
+#slide-zbar-text{padding:0 1cqw;font:900 3.3cqw/0.85 "Sofia Sans Extra Condensed","Arial Narrow",sans-serif;font-stretch:condensed;text-transform:uppercase;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slide-zbull{flex:none;width:8.8cqw;height:10.5cqw;background:url(../assets/ppt/zetabe/toro.png) center/contain no-repeat}
+.slide.zb::after{content:"";position:absolute;right:1.6cqw;bottom:1.7cqw;width:3.6cqw;height:4.4cqw;background:url(../assets/ppt/zetabe/zb.png) center/contain no-repeat}
 
 /* ---------- tablas */
 .tablebox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:var(--r)}
