@@ -233,13 +233,14 @@ function validateCampaign(d) {
 }
 
 // ---------- aplicar una carga de campaña aprobada
-function catalogOps(sitesByCity) {
+function catalogOps(sitesByCity, carga = "") {
   // sitesByCity: Map(ciudad -> Map(id -> sitio completo)) ; null value = borrar
+  // carga: id de la carga de inventario que hace el cambio (las reglas lo exigen para cambios directos de un verificador)
   const ops = [];
   for (const [city, m] of sitesByCity) {
     if (!m.size) continue;
-    if (S.ciudadesDoc.has(city)) ops.push({ op: "update", path: "catalogo/" + city, fields: [...m].map(([id, v]) => [["sitios", id], v === null ? S.be.DEL : v]) });
-    else ops.push({ op: "set", path: "catalogo/" + city, data: { sitios: Object.fromEntries([...m].filter(([, v]) => v !== null)) } });
+    if (S.ciudadesDoc.has(city)) ops.push({ op: "update", path: "catalogo/" + city, fields: [...[...m].map(([id, v]) => [["sitios", id], v === null ? S.be.DEL : v]), ...(carga ? [[["carga"], carga]] : [])] });
+    else ops.push({ op: "set", path: "catalogo/" + city, data: { sitios: Object.fromEntries([...m].filter(([, v]) => v !== null)), ...(carga ? { carga } : {}) } });
   }
   return ops;
 }
@@ -306,11 +307,11 @@ async function applyCampaign(c, cargaId, { alias = true } = {}) {
 // ================================================================ INVENTARIO: subir
 export function viewCargaInventario(main) {
   if (!can("verificador")) { main.innerHTML = `<div class="pagehead"><h1>Carga de inventario</h1></div><div class="msg warn">Tu rol solo permite consultar.</div>`; return; }
-  const STEPS = ["Archivo", "Revisión", "Enviada"];
+  const STEPS = ["Archivo", "Revisión", "Aplicada"];
   const step1 = () => {
     main.innerHTML = `<div class="pagehead"><h1>Carga de inventario</h1><button class="btn" type="button" id="tpl">Descargar inventario actual (plantilla)</button></div>${steps(STEPS, 0)}
     <div class="stack">${fileDrop("idrop", "Sube el Excel de inventario", onFile)}
-    <div class="panel note">Usa el inventario actual como plantilla. La carga <b>agrega y actualiza</b>; nunca borra. Para cambiar un ID, pon el ID actual en <b>ID ANTERIOR</b> y el nuevo en <b>ID</b>: sus comprobaciones se trasladan al ID nuevo. Las celdas vacías no cambian nada. Para dar de baja un soporte, pon <b>No</b> en ACTIVO. Si un soporte nuevo no trae ID, se le asigna el siguiente de su ciudad.</div></div>`;
+    <div class="panel note">Usa el inventario actual como plantilla. La carga <b>agrega y actualiza</b>; nunca borra. Para cambiar un ID, pon el ID actual en <b>ID ANTERIOR</b> y el nuevo en <b>ID</b>: sus comprobaciones se trasladan al ID nuevo. Las celdas vacías no cambian nada. Para dar de baja un soporte, pon <b>No</b> en ACTIVO. Si un soporte nuevo no trae ID, se le asigna el siguiente de su ciudad. Los cambios se aplican en cuanto presionas <b>Aplicar cambios</b> (no necesitan aprobación) y quedan registrados en Historial de cargas con tu nombre.</div></div>`;
     $("#tpl").onclick = () => { const rows = inventarioRows(); downloadXlsx("Inventario_Beeyond_plantilla.xlsx", [["Inventario", rows.length ? rows : [{ "ID ANTERIOR": "", "ID": "", "TIPO DE ESPACIO": "", "VENUE TYPE": "", "UBICACIÓN": "", "DETALLE / POSICIÓN": "", "CIUDAD": "", "NETWORK": "", "MEDIA OWNER": "", "ID PROVEEDOR": "", "MEDIDAS": "", "LAT": "", "LONG": "", "ACTIVO": "", "NOMBRE(S) ORIGINAL(ES)": "" }]]]); };
   };
   async function onFile(f) {
@@ -320,16 +321,21 @@ export function viewCargaInventario(main) {
     const filas = diffInventory(p, S.catalogo);
     const draft = { tipo: "inventario", archivo: f.name, hoja: p.sheet, filas: filas.filter((r) => r.accion !== "sin cambios"), sinCambios: filas.filter((r) => r.accion === "sin cambios").length };
     main.innerHTML = `<div class="pagehead"><h1>Carga de inventario</h1></div>${steps(STEPS, 1)}<div id="rev"></div>
-      <div class="row" style="margin-top:14px"><button class="btn" type="button" id="back">Cambiar archivo</button><button class="btn primary" type="button" id="send" ${draft.filas.some((r) => r.accion !== "error") ? "" : "disabled"}>Enviar a aprobación</button></div>`;
+      <div class="row" style="margin-top:14px"><button class="btn" type="button" id="back">Cambiar archivo</button><button class="btn primary" type="button" id="send" ${draft.filas.some((r) => r.accion !== "error") ? "" : "disabled"}>Aplicar cambios</button></div><div id="smsg" hidden style="margin-top:10px"></div>`;
     renderInventoryReview($("#rev"), draft);
     $("#back").onclick = step1;
     $("#send").onclick = async () => {
       const id = "K" + Date.now().toString(36).toUpperCase(); $("#send").disabled = true;
+      const m = $("#smsg"); m.hidden = false; m.className = "msg warn"; m.textContent = "Aplicando…";
       try {
-        await S.be.batch([{ op: "set", path: "cargas/" + id, data: plain({ ...draft, filas: draft.filas.filter((r) => r.accion !== "error"), errores: draft.filas.filter((r) => r.accion === "error").length, estado: "pendiente", subidoPor: S.auth.uid, subido: nowIso() }) }]);
-        main.innerHTML = `<div class="pagehead"><h1>Carga de inventario</h1></div>${steps(STEPS, 2)}<div class="msg ok">Enviada a aprobación${draft.filas.some((r) => r.accion === "error") ? " (las filas con error no se incluyeron)" : ""}.</div><div class="row" style="margin-top:12px"><a class="btn primary" href="#cargas" id="vl">Ver la carga</a></div>`;
+        // Se aplica en el mismo momento; la carga queda en el historial como "aprobada" por quien la subió.
+        const carga = plain({ ...draft, filas: draft.filas.filter((r) => r.accion !== "error"), errores: draft.filas.filter((r) => r.accion === "error").length });
+        const res = applyInventory(carga, id);
+        const now = nowIso();
+        await S.be.batch([{ op: "set", path: "cargas/" + id, data: plain({ ...carga, estado: "aprobada", directa: true, subidoPor: S.auth.uid, subido: now, revisadoPor: S.auth.uid, revisado: now, resumen: res.resumen }) }, ...res.ops]);
+        main.innerHTML = `<div class="pagehead"><h1>Carga de inventario</h1></div>${steps(STEPS, 2)}<div class="msg ok">Inventario actualizado: ${esc(resumenTxt({ tipo: "inventario", resumen: res.resumen }))}${draft.filas.some((r) => r.accion === "error") ? " (las filas con error no se incluyeron)" : ""}.</div><div class="row" style="margin-top:12px"><a class="btn primary" href="#cargas" id="vl">Ver la carga</a></div>`;
         $("#vl").onclick = () => { pendingOpen = id; };
-      } catch (e) { console.error(e); $("#send").disabled = false; toast("No se pudo enviar (¿archivo demasiado grande?). Divide el archivo en partes."); }
+      } catch (e) { console.error(e); $("#send").disabled = false; m.className = "msg err"; m.textContent = "No se pudo aplicar (" + (e.message || e.code || "error") + "). Si el archivo es muy grande, divídelo en partes."; }
     };
   }
   step1();
@@ -347,7 +353,7 @@ export function renderInventoryReview(el, d) {
     ${sec("Soportes actualizados", "p-actualizar", by("actualizar"), (rs) => `<thead><tr><th>Fila</th><th>ID</th><th>Soporte</th><th>Cambios</th></tr></thead><tbody>${rs.map((r) => `<tr><td class="mono">${r.fila}</td><td class="mono">${esc(r.id)}</td><td class="ub">${esc(S.catalogo.get(r.id)?.ub || "")}</td><td>${diffs(r)}</td></tr>`).join("")}</tbody>`)}
   </div>`;
 }
-function applyInventory(d) {
+function applyInventory(d, cargaId) {
   const catalog = new Map(); const ops = []; const taken = new Set();
   const current = (id) => { for (const m of catalog.values()) if (m.has(id) && m.get(id)) return m.get(id); return S.catalogo.get(id); };
   const res = { nuevos: 0, actualizados: 0, renombrados: 0, omitidos: 0 };
@@ -382,8 +388,8 @@ function applyInventory(d) {
       }
     }
   }
-  for (const [pid, f] of periodoFields) ops.push({ op: "update", path: "periodos/" + pid, fields: [[["sitios"], f.sitios], ...f.est] });
-  return { ops: [...catalogOps(catalog), ...ops], resumen: res };
+  for (const [pid, f] of periodoFields) ops.push({ op: "update", path: "periodos/" + pid, fields: [[["sitios"], f.sitios], ...f.est, [["carga"], cargaId]] });
+  return { ops: [...catalogOps(catalog, cargaId), ...ops], resumen: res };
 }
 
 // ================================================================ HISTORIAL
@@ -396,7 +402,7 @@ export function viewHistorial(main) {
     const list = [...S.cargas].sort((a, b) => (b.subido || "").localeCompare(a.subido || ""));
     main.innerHTML = `<div class="pagehead"><h1>Historial de cargas</h1>${can("verificador") ? `<a class="btn" href="#carga-inventario">Cargar inventario</a><a class="btn primary" href="#carga-campana">Subir campaña</a>` : ""}</div>
     <div class="tablebox"><table><thead><tr><th>Tipo</th><th>Archivo / campaña</th><th>Subió</th><th>Fecha</th><th>Estatus</th><th class="hide-sm">Revisó</th></tr></thead><tbody>
-    ${list.map((c) => `<tr class="click" data-id="${esc(c.id)}"><td>${c.tipo === "campana" ? "Campaña" : "Inventario"}</td><td class="ub">${esc(c.tipo === "campana" ? c.campana?.nombre : c.archivo)}<small>${esc(c.archivo)}</small></td><td>${esc(nombreDe(c.subidoPor))}</td><td>${fechaHora(c.subido)}</td><td><span class="pill ${pillCls(c.estado)}">${esc(c.estado)}</span></td><td class="hide-sm">${esc(nombreDe(c.revisadoPor))}</td></tr>`).join("")}
+    ${list.map((c) => `<tr class="click" data-id="${esc(c.id)}"><td>${c.tipo === "campana" ? "Campaña" : "Inventario"}</td><td class="ub">${esc(c.tipo === "campana" ? c.campana?.nombre : c.archivo)}<small>${esc(c.archivo)}</small></td><td>${esc(nombreDe(c.subidoPor))}</td><td>${fechaHora(c.subido)}</td><td><span class="pill ${pillCls(c.estado)}">${esc(c.directa ? "aplicada" : c.estado)}</span></td><td class="hide-sm">${esc(c.directa ? "Sin aprobación" : nombreDe(c.revisadoPor))}</td></tr>`).join("")}
     </tbody></table>${list.length ? "" : `<div class="empty">Todavía no hay cargas.</div>`}</div>`;
     main.onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) { openId = tr.dataset.id; draftEdit = null; draw(); } };
   };
@@ -409,8 +415,8 @@ export function viewHistorial(main) {
     if (editing && !draftEdit) draftEdit = plain(c);
     main.onclick = null;
     main.innerHTML = `<div class="pagehead"><h1>${c.tipo === "campana" ? "Carga de campaña" : "Carga de inventario"}</h1><button class="btn" type="button" id="backL">← Historial</button></div>
-    <div class="panel stack"><dl class="meta"><dt>Estatus</dt><dd><span class="pill ${pillCls(c.estado)}">${esc(c.estado)}</span></dd><dt>Subió</dt><dd>${esc(nombreDe(c.subidoPor))} · ${fechaHora(c.subido)}</dd>
-    ${c.revisadoPor ? `<dt>Revisó</dt><dd>${esc(nombreDe(c.revisadoPor))} · ${fechaHora(c.revisado)}</dd>` : ""}${c.nota ? `<dt>Nota</dt><dd>${esc(c.nota)}</dd>` : ""}
+    <div class="panel stack"><dl class="meta"><dt>Estatus</dt><dd><span class="pill ${pillCls(c.estado)}">${esc(c.directa ? "aplicada (sin aprobación)" : c.estado)}</span></dd><dt>Subió</dt><dd>${esc(nombreDe(c.subidoPor))} · ${fechaHora(c.subido)}</dd>
+    ${c.revisadoPor && !c.directa ? `<dt>Revisó</dt><dd>${esc(nombreDe(c.revisadoPor))} · ${fechaHora(c.revisado)}</dd>` : ""}${c.nota ? `<dt>Nota</dt><dd>${esc(c.nota)}</dd>` : ""}
     ${c.resumen ? `<dt>Resultado</dt><dd>${esc(resumenTxt(c))}</dd>` : ""}</dl>
     ${c.estado === "pendiente" && !canApprove ? `<div class="msg warn">${mine && can("aprobador") ? "Esta carga la subiste tú: debe aprobarla otro aprobador o un administrador." : "Pendiente de aprobación."}</div>` : ""}</div>
     <div id="rev" style="margin-top:14px"></div>
@@ -436,7 +442,7 @@ export function viewHistorial(main) {
         if (errs.length) { m.className = "msg err"; m.innerHTML = "Corrige antes de aprobar:<br>" + errs.slice(0, 10).map(esc).join("<br>"); return; }
         res = await applyCampaign(draftEdit, id);
         res.ops.push({ op: "update", path: "cargas/" + id, fields: [[["periodos"], plain(draftEdit.periodos)], [["sustituciones"], plain(draftEdit.sustituciones)]] });
-      } else res = applyInventory(c);
+      } else res = applyInventory(c, id);
       $("#apr").disabled = true; m.className = "msg warn"; m.textContent = "Cargando…";
       try {
         await S.be.batch(res.ops);

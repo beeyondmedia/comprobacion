@@ -4,7 +4,7 @@ rules_version = '2';
 // Reglas de seguridad — Comprobación fotográfica Beeyond
 //   consulta    : lee todo
 //   verificador : + marca comprobaciones y arte de referencia, agrega soportes a un periodo y da de alta soportes desde la PPT,
-//                 sube cargas de inventario (para aprobación) y carga campañas directo (sin aprobación)
+//                 y carga campañas e inventario directo (sin aprobación; queda registro en cargas)
 //   aprobador   : + aprueba cargas, escribe inventario, campañas y periodos
 //   admin       : + administra usuarios
 // Solo el admin puede borrar campañas (con sus periodos); nada más se borra físicamente. Todo lo no declarado se niega.
@@ -42,11 +42,24 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Carga directa (verificador) de campaña o inventario: el cambio debe ir junto con su registro en el historial
+    // (cargas/{carga}, aprobada y subida por la misma persona) en la misma escritura.
+    function cargaDirecta(carga) {
+      return carga is string && carga.size() > 0
+        && getAfter(/databases/$(database)/documents/cargas/$(carga)).data.estado == 'aprobada'
+        && getAfter(/databases/$(database)/documents/cargas/$(carga)).data.subidoPor == request.auth.uid;
+    }
+
     // ---------- inventario (un documento por ciudad)
     match /catalogo/{ciudad} {
       allow read: if active();
       // verificador: solo puede AGREGAR soportes nuevos (alta desde la PPT); no modifica ni quita los existentes
-      allow create: if atLeast('aprobador') || (atLeast('verificador') && request.resource.data.keys().hasOnly(['sitios']));
+      allow create: if atLeast('aprobador') || (atLeast('verificador') && request.resource.data.keys().hasOnly(['sitios']))
+        || (atLeast('verificador') && request.resource.data.keys().hasOnly(['sitios','carga']) && cargaDirecta(request.resource.data.get('carga', '')));
+      // verificador: carga directa de inventario (agrega, actualiza y cambia IDs), ligada a su registro en cargas
+      allow update: if atLeast('verificador') && onlyKeys(['sitios','carga'])
+        && request.resource.data.get('carga', '') != resource.data.get('carga', '')
+        && cargaDirecta(request.resource.data.get('carga', ''));
       allow update: if atLeast('aprobador') || (atLeast('verificador') && onlyKeys(['sitios'])
         && request.resource.data.sitios.diff(resource.data.sitios).changedKeys().size() == 0
         && request.resource.data.sitios.diff(resource.data.sitios).removedKeys().size() == 0);
@@ -54,14 +67,6 @@ service cloud.firestore {
     }
 
     // ---------- campañas y periodos
-    // Carga directa de campaña (verificador): el cambio debe ir junto con su registro en el historial
-    // (cargas/{carga}, aprobada y subida por la misma persona) en la misma escritura.
-    function cargaDirecta(carga) {
-      return carga is string && carga.size() > 0
-        && getAfter(/databases/$(database)/documents/cargas/$(carga)).data.estado == 'aprobada'
-        && getAfter(/databases/$(database)/documents/cargas/$(carga)).data.tipo == 'campana'
-        && getAfter(/databases/$(database)/documents/cargas/$(carga)).data.subidoPor == request.auth.uid;
-    }
     match /campanas/{id} {
       allow read: if active();
       allow create, update: if atLeast('aprobador');
@@ -71,8 +76,8 @@ service cloud.firestore {
     match /periodos/{id} {
       allow read: if active();
       allow create: if atLeast('aprobador') || (atLeast('verificador') && cargaDirecta(request.resource.data.get('carga', '')));
-      // verificador: carga directa de campaña (reemplaza la lista de soportes del periodo y sus fechas)
-      allow update: if atLeast('verificador') && onlyKeys(['sitios','fechas','activo','carga'])
+      // verificador: carga directa de campaña (lista de soportes y fechas) o de inventario (cambio de ID: sitios y estado)
+      allow update: if atLeast('verificador') && onlyKeys(['sitios','fechas','activo','carga','estado'])
         && request.resource.data.get('carga', '') != resource.data.get('carga', '')
         && cargaDirecta(request.resource.data.get('carga', ''));
       // verificador: comprobaciones, arte, agregar soportes al periodo y darlos de baja.
@@ -90,8 +95,8 @@ service cloud.firestore {
       allow read: if active();
       allow create: if atLeast('verificador') && request.resource.data.subidoPor == request.auth.uid
         && (request.resource.data.estado == 'pendiente'
-          // campaña cargada directo, sin aprobación
-          || (request.resource.data.tipo == 'campana' && request.resource.data.estado == 'aprobada'
+          // campaña o inventario cargado directo, sin aprobación
+          || (request.resource.data.tipo in ['campana','inventario'] && request.resource.data.estado == 'aprobada'
               && request.resource.data.revisadoPor == request.auth.uid));
       allow update: if resource.data.estado == 'pendiente' && (
         // aprobar o rechazar: aprobador que no la subió, o un admin

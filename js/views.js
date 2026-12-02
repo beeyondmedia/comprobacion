@@ -634,7 +634,7 @@ export function viewUsuarios(main) {
       <div><button class="btn primary" type="submit">Crear usuario</button></div><div id="nuMsg" hidden></div></form>
       <div class="panel"><h3>Qué puede hacer cada rol</h3><dl class="meta">
         <dt><b>Consulta</b></dt><dd>Ve el control, el avance, las campañas y el inventario, y exporta a Excel.</dd>
-        <dt><b>Verificador</b></dt><dd>Lo anterior, más marcar comprobaciones, cargar campañas por Excel (sin aprobación) y subir Excels de inventario para aprobación.</dd>
+        <dt><b>Verificador</b></dt><dd>Lo anterior, más marcar comprobaciones y cargar campañas e inventario por Excel (sin aprobación; queda registrado quién lo hizo).</dd>
         <dt><b>Aprobador</b></dt><dd>Lo anterior, más aprobar o rechazar cargas de otras personas y archivar campañas.</dd>
         <dt><b>Administrador</b></dt><dd>Todo, más dar de alta usuarios y cambiar roles. Puede aprobar sus propias cargas.</dd></dl></div></div>
     <div class="tablebox" style="margin-top:14px" id="uTable"></div>`;

@@ -1,6 +1,6 @@
 # Comprobación fotográfica — Beeyond Media
 
-App web interna para controlar la comprobación fotográfica de los soportes de cada campaña, por periodo (Previa, Durante o Única), con carga de campañas por Excel (directa) e inventario por Excel con aprobación.
+App web interna para controlar la comprobación fotográfica de los soportes de cada campaña, por periodo (Previa, Durante o Única), con carga de campañas e inventario por Excel (se aplican de inmediato y queda registro de quién las hizo).
 
 - **Página:** GitHub Pages (gratis). Cada cambio que se sube a la rama `main` se publica solo.
 - **Datos e inicio de sesión:** Firebase (plan gratuito Spark): Cloud Firestore + Authentication con correo y contraseña.
@@ -27,7 +27,7 @@ Desde diciembre de 2026 la app junta lo que antes eran tres apps. En la barra iz
 | Rol | Puede |
 |---|---|
 | Consulta | Ver control, avance, campañas e inventario; exportar a Excel |
-| Verificador | Lo anterior + marcar comprobaciones (fotos, Drive, PPT, estatus, ✔), agregar el arte de referencia de cada periodo (links de Drive), cargar la PPT de comprobación (incluido agregar soportes al periodo, darlos de alta o dar de baja del plan los que no salen) **cargar campañas por Excel (se aplican de inmediato, sin aprobación)** y subir Excels de inventario para aprobación |
+| Verificador | Lo anterior + marcar comprobaciones (fotos, Drive, PPT, estatus, ✔), agregar el arte de referencia de cada periodo (links de Drive), cargar la PPT de comprobación (incluido agregar soportes al periodo, darlos de alta o dar de baja del plan los que no salen) **cargar campañas e inventario por Excel (se aplican de inmediato, sin aprobación)** |
 | Aprobador | Lo anterior + aprobar o rechazar cargas **de otras personas**, editar, duplicar y archivar campañas |
 | Administrador | Todo + dar de alta usuarios, cambiar roles y desactivar usuarios, **eliminar campañas**. Puede aprobar sus propias cargas |
 
@@ -55,7 +55,7 @@ Desde diciembre de 2026 la app junta lo que antes eran tres apps. En la barra iz
 
 ### 4. Carga inicial de datos
 Los archivos de la carga inicial **no van en el repositorio** (es público). Súbelos desde la app:
-1. **Cargas › Carga de inventario** → `0_Inventario_Soportes_Beeyond.xlsx` → Enviar a aprobación → **Historial** → abrir la carga → **Aprobar y cargar**.
+1. **Cargas › Carga de inventario** → `0_Inventario_Soportes_Beeyond.xlsx` → **Aplicar cambios**.
 2. **Cargas › Nueva campaña** → sube cada archivo `1_…` a `4_…`, escribe el cliente, revisa y presiona **Cargar campaña** (se aplica de inmediato).
 
 ### 5. Usuarios
@@ -99,7 +99,9 @@ Los archivos de la carga inicial **no van en el repositorio** (es público). Sú
 
 **Campañas:** desde Verificador, la campaña se carga en cuanto terminas la revisión (botón **Cargar campaña**), con las mismas validaciones que antes pedía la aprobación. Queda en **Historial** como *aprobada* por quien la subió. Un verificador no modifica soportes que ya existen (solo da de alta los nuevos); los nombres del Excel se guardan como nombre alterno del soporte solo cuando carga un aprobador o administrador.
 
-**Inventario:** sigue necesitando aprobación: nada se aplica hasta que un aprobador (distinto de quien subió el archivo) o un administrador lo aprueba. Todas las cargas quedan en **Historial**.
+**Inventario:** también se aplica de inmediato (botón **Aplicar cambios**): altas, cambios de datos, cambios de ID (con sus comprobaciones) y bajas con ACTIVO = No.
+
+**Registro:** cada carga queda en **Cargas › Historial** con quién la subió, la fecha, el archivo, el detalle de lo que cambió y el resultado; las cargas directas aparecen como *aplicada*. Las cargas que ya estaban pendientes de antes se siguen aprobando o rechazando ahí.
 
 ## Costos
 - GitHub Pages con repositorio público: $0.
