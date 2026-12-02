@@ -25,11 +25,11 @@ const steps = (list, on) => `<div class="steps">${list.map((s, i) => `<span clas
 export function viewCargaCampana(main) {
   if (!can("verificador")) { main.innerHTML = `<div class="pagehead"><h1>Nueva campaña</h1></div><div class="msg warn">Tu rol solo permite consultar.</div>`; return; }
   let parsed = null, fileName = "";
-  const STEPS = ["Archivo", "Periodos", "Revisión", "Enviada"];
+  const STEPS = ["Archivo", "Periodos", "Revisión", "Cargada"];
   const step1 = () => {
     main.innerHTML = `<div class="pagehead"><h1>Nueva campaña</h1><button class="btn" type="button" id="tpl">Descargar plantilla</button></div>${steps(STEPS, 0)}
     <div class="stack">${fileDrop("fdrop", "Sube el Excel de la campaña", onFile)}
-    <div class="panel note">Acepta el plan tal como lo arman (pestañas con UBICACIÓN, VENUE TYPE, MEDIA OWNER, LAT y LONG) o la plantilla. Un archivo es una campaña; cada periodo va en su propia pestaña (por ejemplo PREVIA y DURANTE). Si trae una pestaña de SUSTITUCIONES, te preguntaré qué hacer con cada sitio. Nada se carga hasta que un aprobador lo autorice.</div></div>`;
+    <div class="panel note">Acepta el plan tal como lo arman (pestañas con UBICACIÓN, VENUE TYPE, MEDIA OWNER, LAT y LONG) o la plantilla. Un archivo es una campaña; cada periodo va en su propia pestaña (por ejemplo PREVIA y DURANTE). Si trae una pestaña de SUSTITUCIONES, te preguntaré qué hacer con cada sitio. Al terminar la revisión, la campaña se carga de inmediato (no necesita aprobación) y queda registrada en Historial de cargas.</div></div>`;
     $("#tpl").onclick = () => downloadXlsx("Plantilla_campana_Beeyond.xlsx", [
       ["Previa", [{ "ID SOPORTE": "BYM-CDMX-0001", "UBICACIÓN": "", "VENUE TYPE": "", "MEDIA OWNER": "", "CIUDAD": "", "LAT": "", "LONG": "", "TEMPORALIDAD": "2 al 12 nov 2026" },
         { "ID SOPORTE": "", "UBICACIÓN": "TOTEM-REFORMA 222", "VENUE TYPE": "CENTRO COMERCIAL", "MEDIA OWNER": "REACHME", "CIUDAD": "CDMX", "LAT": 19.4289, "LONG": -99.1642, "TEMPORALIDAD": "2 al 12 nov 2026" }]],
@@ -78,20 +78,26 @@ export function viewCargaCampana(main) {
   };
   const step3 = (draft) => {
     main.innerHTML = `<div class="pagehead"><h1>Nueva campaña</h1></div>${steps(STEPS, 2)}<div id="rev"></div>
-    <div class="row" style="margin-top:14px"><button class="btn" type="button" id="back2">Regresar</button><button class="btn primary" type="button" id="send">Enviar a aprobación</button></div>`;
+    <div class="row" style="margin-top:14px"><button class="btn" type="button" id="back2">Regresar</button><button class="btn primary" type="button" id="send">Cargar campaña</button></div><div id="smsg" hidden style="margin-top:10px"></div>`;
     renderCampaignReview($("#rev"), draft, true);
     $("#back2").onclick = step2;
     $("#send").onclick = async () => {
       readCampaignReview($("#rev"), draft);
+      const m = $("#smsg"); m.hidden = false;
+      const errs = validateCampaign(draft);
+      if (errs.length) { m.className = "msg err"; m.innerHTML = "Corrige antes de cargar:<br>" + errs.slice(0, 10).map(esc).join("<br>"); return; }
       const id = "K" + Date.now().toString(36).toUpperCase();
-      $("#send").disabled = true;
+      $("#send").disabled = true; m.className = "msg warn"; m.textContent = "Cargando…";
       try {
-        await S.be.batch([{ op: "set", path: "cargas/" + id, data: plain({ ...draft, estado: "pendiente", subidoPor: S.auth.uid, subido: nowIso() }) }]);
-        main.innerHTML = `<div class="pagehead"><h1>Nueva campaña</h1></div>${steps(STEPS, 3)}<div class="msg ok">Enviada a aprobación. Un aprobador la verá en Historial de cargas.</div>
+        // La campaña se aplica en el mismo momento; la carga queda en el historial como "aprobada" por quien la subió.
+        const res = await applyCampaign(draft, id, { alias: can("aprobador") });
+        const now = nowIso();
+        await S.be.batch([{ op: "set", path: "cargas/" + id, data: plain({ ...draft, estado: "aprobada", directa: true, subidoPor: S.auth.uid, subido: now, revisadoPor: S.auth.uid, revisado: now, resumen: res.resumen }) }, ...res.ops]);
+        main.innerHTML = `<div class="pagehead"><h1>Nueva campaña</h1></div>${steps(STEPS, 3)}<div class="msg ok">Campaña cargada: ${esc(resumenTxt({ tipo: "campana", resumen: res.resumen }))}.</div>
         <div class="row" style="margin-top:12px"><a class="btn primary" href="#cargas" data-open="${id}">Ver la carga</a><button class="btn" type="button" id="again">Subir otra</button></div>`;
         $("#again").onclick = step1;
         $("[data-open]").onclick = () => { pendingOpen = id; };
-      } catch (e) { console.error(e); $("#send").disabled = false; toast("No se pudo enviar. Intenta de nuevo."); }
+      } catch (e) { console.error(e); $("#send").disabled = false; m.className = "msg err"; m.textContent = "No se pudo cargar la campaña: " + (e.message || e.code || "error"); }
     };
   };
   step1();
@@ -239,7 +245,7 @@ function catalogOps(sitesByCity) {
 }
 function addTo(map, city, id, v) { if (!map.has(city)) map.set(city, new Map()); map.get(city).set(id, v); }
 
-async function applyCampaign(c, cargaId) {
+async function applyCampaign(c, cargaId, { alias = true } = {}) {
   const d = c; const newKey = (n) => [n.esp, n.sop, n.ub, n.det, n.ciudad, n.owner].map(key).join("|");
   const newIds = new Map(); const taken = new Set(); const catalog = new Map();
   const resolve = (r) => {
@@ -254,8 +260,9 @@ async function applyCampaign(c, cargaId) {
     return newIds.get(k);
   };
   // alias: guarda el nombre del Excel en los soportes encontrados para reconocerlo la próxima vez
+  // (solo aprobador o admin: un verificador no puede modificar soportes que ya existen)
   const addAlias = (r, id) => {
-    if (r.dec !== "id" || !r.ubic) return; const s = S.catalogo.get(id); if (!s) return;
+    if (!alias || r.dec !== "id" || !r.ubic) return; const s = S.catalogo.get(id); if (!s) return;
     const cur = (catalog.get(s.ciudad) && catalog.get(s.ciudad).get(id)) || s;
     if ((cur.alias || []).some((a) => key(a) === key(r.ubic)) || key(r.ubic) === key(id)) return;
     const full = cleanSite({ ...cur, alias: [...(cur.alias || []), r.ubic] });
