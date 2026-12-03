@@ -224,6 +224,20 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
       </div>
     </div>
 
+    <div class="panel" id="customBox">
+      <div class="eyebrow">Sin plan</div>
+      <h2>Medida a pedido</h2>
+      <p class="hint">Sube el arte en el Paso 2, escribe la medida y el formato que necesitas y presiona <b>Hacer arte</b>. Verás una vista previa para elegir si se recortan las orillas o se rellenan con el color del arte. El nuevo archivo aparece en Resultados para descargarlo.</p>
+      <div class="row" style="align-items:end;gap:10px 14px">
+        <label class="f"><span>Ancho (px)</span><input id="cW" type="number" min="16" max="8192" step="1" inputmode="numeric" placeholder="1080" style="width:110px"></label>
+        <label class="f"><span>Alto (px)</span><input id="cH" type="number" min="16" max="8192" step="1" inputmode="numeric" placeholder="1920" style="width:110px"></label>
+        <label class="f"><span>Formato</span><select id="cFmt"><option value="JPG">JPG</option><option value="PNG">PNG</option><option value="MP4">MP4 (video)</option></select></label>
+        <label class="f" id="cDurWrap" hidden><span>Duración (s)</span><input id="cDur" type="number" min="1" max="120" step="1" value="10" style="width:90px"></label>
+        <button type="button" class="primary" id="cGo">Hacer arte</button>
+      </div>
+      <p class="hint" id="cMsg" hidden></p>
+    </div>
+
     <div class="panel" id="planBox" hidden>
       <div class="row"><div><div class="eyebrow" id="planEyebrow">Plan de campaña</div><h2 id="planTitle"></h2></div><div class="spacer"></div><div class="summary" id="planSummary"></div></div>
       <p class="hint" id="planHint"></p>
@@ -323,7 +337,7 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
     <div><div class="eyebrow" id="genEyebrow">Generar arte</div><h2 id="genTitle"></h2></div>
     <div class="row">
       <label class="f" style="flex:1 1 260px"><span>Arte de origen</span><select id="genSrc"></select></label>
-      <label class="f"><span>Formato</span><select id="genFmt"><option value="auto">Lo que pida el plan</option><option value="JPG">JPG</option><option value="MP4">MP4</option></select></label>
+      <label class="f"><span>Formato</span><select id="genFmt"><option value="auto">Lo que pida el plan</option><option value="JPG">JPG</option><option value="PNG">PNG</option><option value="MP4">MP4</option></select></label>
       <div class="f"><span>Cómo acomodarlo</span><div class="seg"><button type="button" id="genCrop" aria-pressed="true">Recortar orillas</button><button type="button" id="genFill" aria-pressed="false">Rellenar con color</button></div></div>
     </div>
     <label class="f" id="genTWrap" hidden><span>Cuadro del video para la imagen fija: <b id="genTVal"></b></span><input type="range" id="genT" min="0" step="0.1"></label>
@@ -691,7 +705,9 @@ function addFiles(list) {
 
 /* ---------------- plan de campaña ---------------- */
 S.plan = null;
-const allSups = () => S.plan ? S.soportes.concat(S.plan.reqs) : S.soportes;
+// Medidas a pedido (sin plan): se crean en el panel "Medida a pedido" y duran mientras no recargues la página
+S.custom = [];
+const allSups = () => (S.plan ? S.soportes.concat(S.plan.reqs) : S.soportes).concat(S.custom);
 const findSup = id => allSups().find(x => x.id === id) || null;
 let xlsxP = null;
 const xlsxLib = () => xlsxP ||= loadScript("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js").then(() => window.XLSX).catch(e => { xlsxP = null; throw e; });
@@ -1200,7 +1216,7 @@ function genSources(q) {
   // Si un arte se adaptó (por ejemplo, se convirtió a MP4), se usa su original de la agencia, que es una imagen
   const raster = e => e && e.status === "listo" && !e.generado && ((e.kind === "image" && /^(JPG|PNG|WEBP|GIF)$/.test(e.ext)) || (e.kind === "video" && VID_EXT.test(e.ext))) && e.info && e.info.w;
   const pool = [...new Set(S.files.map(e => raster(e.original) ? e.original : raster(e) ? e : null).filter(Boolean))];
-  const all = pool.filter(e => !(e.info.w === q.ancho && e.info.h === q.alto))
+  const all = pool.filter(e => q.custom || !(e.info.w === q.ancho && e.info.h === q.alto))
     .map(e => {
       const diff = pct(e.info.w / e.info.h, r);
       // escala necesaria si se recorta (cover): >1 significa que habría que agrandarlo
@@ -1413,6 +1429,7 @@ function supOptions(sel, withAuto, autoLabel) {
     for (const s of S.plan.reqs) (pg[s.proveedor] ||= []).push(s);
     for (const [p, arr] of Object.entries(pg)) frag.push(el("optgroup", { label: "Plan · " + p }, arr.map(s => el("option", { value: s.id, selected: s.id === sel, text: `${s.nombre}${s.duracionSeg ? " · " + s.duracionSeg + " s" : ""}` }))));
   }
+  if (S.custom.length) frag.push(el("optgroup", { label: "Medidas a pedido" }, S.custom.map(s => el("option", { value: s.id, selected: s.id === sel, text: s.nombre }))));
   const groups = {};
   for (const s of S.soportes) (groups[s.proveedor || "Sin proveedor"] ||= []).push(s);
   for (const [p, arr] of Object.entries(groups)) frag.push(el("optgroup", { label: p }, arr.map(s => el("option", { value: s.id, selected: s.id === sel, text: `${s.nombre} — ${specShort(s)}` }))));
@@ -1689,6 +1706,23 @@ $("#clearPlan").onclick = () => { setPlan(null); lsSet("va.plan", ""); };
 try { const sp = JSON.parse(lsGet("va.plan") || "null"); if (sp && sp.reqs) { S.plan = sp; $("#clearPlan").hidden = false; $("#pickPlan").textContent = "Subir otro plan"; } } catch {}
 window.addEventListener("hashchange", route);
 $("#globalSel").onchange = ev => { S.global = ev.target.value; lsSet("va.global", S.global); S.files.forEach(f => f.sel = S.global); renderGlobal(); renderResults(); };
+/* ---------------- medida a pedido (sin plan) ---------------- */
+$("#cFmt").onchange = () => { $("#cDurWrap").hidden = $("#cFmt").value !== "MP4"; };
+$("#cGo").onclick = () => {
+  const W = Math.round(+$("#cW").value), H = Math.round(+$("#cH").value), fmt = $("#cFmt").value, dur = Math.round(+$("#cDur").value) || 10;
+  const msg = t => { const m = $("#cMsg"); m.textContent = t; m.hidden = !t; };
+  if (!(W >= 16 && H >= 16 && W <= 8192 && H <= 8192)) { msg("Escribe el ancho y el alto en píxeles (de 16 a 8192)."); return; }
+  if (fmt === "MP4" && (W % 2 || H % 2)) { msg("Para MP4 el ancho y el alto deben ser números pares (el video estándar no admite medidas impares)."); return; }
+  const id = `custom-${W}x${H}-${fmt}${fmt === "MP4" ? "-" + dur : ""}`;
+  let q = S.custom.find(x => x.id === id);
+  if (!q) {
+    q = { id, custom: true, tipo: "digital", proveedor: "Medida a pedido", nombre: `${W}×${H} px · ${fmt}${fmt === "MP4" ? " · " + dur + " s" : ""}`, ancho: W, alto: H, formatos: fmt, duracionSeg: fmt === "MP4" ? dur : "", tolerancia: 1 };
+    S.custom.push(q); renderGlobal();
+  }
+  if (!genSources(q).length) { msg(S.files.length ? "Los artes que subiste no se pueden usar (se necesita JPG, PNG, WEBP, GIF o video). Sube el arte en el Paso 2." : "Primero sube el arte en el Paso 2 (arrastra el archivo o usa “Elegir archivos”)."); return; }
+  msg("");
+  openGen(q).then(() => { GEN.fmt = fmt; $("#genFmt").value = fmt; $("#genEyebrow").textContent = "Medida a pedido"; });
+};
 $("#pick").onclick = () => $("#fileIn").click();
 $("#fileIn").onchange = ev => { addFiles([...ev.target.files]); ev.target.value = ""; };
 const drop = $("#drop");

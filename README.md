@@ -20,6 +20,7 @@ Desde diciembre de 2026 la app junta lo que antes eran tres apps. En la barra iz
 - **Un solo inicio de sesión** (correo y contraseña) y **los mismos usuarios** (Control › Usuarios) para las tres.
 - Comprobación y Validador se abren dentro de la página y **no pierden lo que tenías cargado** al cambiar de sección (mientras no recargues la página).
 - Para guardar en Comprobación (equivalencias, numeración y fotos elegidas) y para editar el catálogo del Validador se necesita rol **Verificador** o superior; Consulta puede usarlas sin guardar.
+- **Validador › Medida a pedido (sin plan):** sube el arte, escribe ancho y alto en px y elige formato (JPG, PNG o MP4 con su duración) y presiona **Hacer arte**. Con vista previa se elige recortar orillas o rellenarlas con el color del arte; el archivo nuevo sale en Resultados, marcado como *Generado*, para descargarlo. No se guarda nada: la medida dura mientras no recargues la página.
 - Datos en Firestore: `testigos_campanas/{identificador}` (Comprobación) y `validador_soportes/{id}` (Validador). Sus reglas ya están en `firestore.rules`.
 
 ## Roles
