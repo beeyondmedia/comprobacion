@@ -1,6 +1,6 @@
 // Vistas de operación: Control, Avance, Campañas, Inventario y Usuarios.
 import { S, $, $$, esc, opt, pct, fecha, nowIso, nombreDe, pillCls, toast, can, saveF, ESTATUS, ROLES,
-  allRows, stOf, filtered, counts, stackBar, summaryHTML, periodosActivos, site, matchQuery, fold, porNombre, cleanSite, nextSiteIds, parseFechas, rangoPeriodo, enRango, fechaCorta } from "./core.js";
+  allRows, stOf, filtered, counts, stackBar, summaryHTML, periodosActivos, periodosPorCarga, site, matchQuery, fold, porNombre, cleanSite, nextSiteIds, parseFechas, rangoPeriodo, enRango, fechaCorta } from "./core.js";
 import { downloadXlsx } from "./excel.js";
 import { DOMINIO } from "./config.js";
 
@@ -298,7 +298,7 @@ export function viewAvance(main) {
     const nFotos = (rs) => rs.reduce((a, r) => a + fotosN(r.st), 0);
     const fmt = (n) => n.toLocaleString("es-MX") + (n === 1 ? " foto" : " fotos");
     { const m = $("#sum .kpi.main"); if (m) m.insertAdjacentHTML("beforeend", `<div class="note fotos-tot">📷 <b>${fmt(nFotos(rows))}</b> procesadas</div>`); }
-    $("#cards").innerHTML = periodosActivos().map((p) => {
+    $("#cards").innerHTML = periodosPorCarga().map((p) => {
       const rs = rows.filter((r) => r.p.id === p.id); if (!rs.length) return "";
       const k = counts(rs);
       return `<div class="card click" role="button" tabindex="0" data-goto-camp="${esc(p.campana)}" data-goto-per="${esc(p.periodo)}" title="Ver en Control"><div><div class="t">${esc(p.campana)}</div><div class="note">${esc(p.periodo)}${p.fechas ? " · " + esc(p.fechas) : (() => { const r = rangoPeriodo(p); return r ? " · " + fechaCorta(r.ini) + " – " + fechaCorta(r.fin) : ""; })()}</div></div><div class="big">${pct(k.pct)}</div>${stackBar(k)}<div class="note">${k.Comprobado} de ${k.total} comprobados · ${k.Pendiente} pendientes</div><div class="note fotos-tot">📷 <b>${fmt(nFotos(rs))}</b> procesadas</div></div>`;

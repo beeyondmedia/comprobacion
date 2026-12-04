@@ -38,6 +38,19 @@ export function periodosActivos() {
   return S.periodos.filter((p) => p.activo !== false && (camp.get(p.campanaId)?.activo !== false))
     .sort((a, b) => porNombre(a.campana, b.campana) || (a.orden || "").localeCompare(b.orden || "") || a.id.localeCompare(b.id));
 }
+// Momento en que se cargó una campaña: su fecha "creado" o, en campañas viejas, la que va en el id de su carga (K + fecha en base 36)
+export function cargaTime(c) {
+  const t = Date.parse(c?.creado || "");
+  if (!isNaN(t)) return t;
+  const m = /^K([0-9A-Z]+)$/.exec(c?.carga || ""); const k = m ? parseInt(m[1], 36) : NaN;
+  return k > 1.5e12 && k < 4e12 ? k : 0;
+}
+// Periodos activos en orden de carga de su campaña (la más reciente primero); dentro de la campaña, por su orden
+export function periodosPorCarga() {
+  const camp = new Map(S.campanas.map((c) => [c.id, c]));
+  return periodosActivos().sort((a, b) => cargaTime(camp.get(b.campanaId)) - cargaTime(camp.get(a.campanaId))
+    || porNombre(a.campana, b.campana) || (a.orden || "").localeCompare(b.orden || "") || a.id.localeCompare(b.id));
+}
 export function allRows(periodos = periodosActivos()) {
   const out = [];
   for (const p of periodos) for (const sid of p.sitios || []) {
