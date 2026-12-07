@@ -18,6 +18,7 @@ function toggleTema() {
   document.querySelectorAll("#frames iframe").forEach((f) => { try { f.contentDocument.documentElement.dataset.theme = t; } catch (e) {} });
 }
 const temaLabel = () => (tema() === "dark" ? "☀ Modo claro" : "☾ Modo oscuro");
+const FRAME_V = Date.now().toString(36);
 const ROUTES = {
   control: { t: "Control", v: viewControl, live: true }, avance: { t: "Avance", v: viewAvance, live: true },
   campanas: { t: "Campañas", v: viewCampanas, live: true }, inventario: { t: "Inventario", v: viewInventario, live: true },
@@ -143,7 +144,8 @@ function showFrame(r) {
   if (!f) {
     f = document.createElement("iframe");
     f.dataset.src = R.frame; f.title = R.t;
-    f.src = R.frame + (S.be.mode === "demo" ? "?demo" : "") + (R.sub ? "#" + R.sub : "");
+    // ?v= distinto en cada carga de la página: el navegador no usa una copia vieja de la sección (al publicar cambios se ven al recargar)
+    f.src = R.frame + "?v=" + FRAME_V + (S.be.mode === "demo" ? "&demo" : "") + (R.sub ? "#" + R.sub : "");
     f.addEventListener("load", () => { try { f.contentDocument.documentElement.dataset.theme = tema(); } catch (e) {} });
     box.append(f);
   } else if (R.sub) {
