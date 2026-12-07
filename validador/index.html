@@ -229,8 +229,8 @@ details ul{margin:4px 0 0;padding-left:16px;font-size:.8rem;color:var(--muted)}
       <h2>Medida a pedido</h2>
       <p class="hint">Sube el arte en el Paso 2, escribe la medida y el formato que necesitas y presiona <b>Hacer arte</b>. Verás una vista previa para elegir si se recortan las orillas o se rellenan con el color del arte. El nuevo archivo aparece en Resultados para descargarlo.</p>
       <div class="row" style="align-items:end;gap:10px 14px">
-        <label class="f"><span>Ancho (px)</span><input id="cW" type="number" min="16" max="8192" step="1" inputmode="numeric" placeholder="1080" style="width:110px"></label>
-        <label class="f"><span>Alto (px)</span><input id="cH" type="number" min="16" max="8192" step="1" inputmode="numeric" placeholder="1920" style="width:110px"></label>
+        <label class="f"><span>Ancho (px)</span><input id="cW" type="number" min="16" max="16000" step="1" inputmode="numeric" placeholder="1080" style="width:110px"></label>
+        <label class="f"><span>Alto (px)</span><input id="cH" type="number" min="16" max="16000" step="1" inputmode="numeric" placeholder="1920" style="width:110px"></label>
         <label class="f"><span>Formato</span><select id="cFmt"><option value="JPG">JPG</option><option value="PNG">PNG</option><option value="MP4">MP4 (video)</option></select></label>
         <label class="f" id="cDurWrap" hidden><span>Duración (s)</span><input id="cDur" type="number" min="1" max="120" step="1" value="10" style="width:90px"></label>
         <button type="button" class="primary" id="cGo">Hacer arte</button>
@@ -1714,7 +1714,8 @@ $("#cFmt").onchange = () => { $("#cDurWrap").hidden = $("#cFmt").value !== "MP4"
 $("#cGo").onclick = () => {
   const W = Math.round(+$("#cW").value), H = Math.round(+$("#cH").value), fmt = $("#cFmt").value, dur = Math.round(+$("#cDur").value) || 10;
   const msg = t => { const m = $("#cMsg"); m.textContent = t; m.hidden = !t; };
-  if (!(W >= 16 && H >= 16 && W <= 8192 && H <= 8192)) { msg("Escribe el ancho y el alto en píxeles (de 16 a 8192)."); return; }
+  if (!(W >= 16 && H >= 16 && W <= 16000 && H <= 16000 && W * H <= 120e6)) { msg("Escribe el ancho y el alto en píxeles (de 16 a 16,000 por lado)."); return; }
+  if (fmt === "MP4" && (W > 4096 || H > 4096)) { msg("En MP4 el video puede medir hasta 4096 px por lado (los navegadores no hacen videos más grandes). Para medidas mayores usa JPG o PNG."); return; }
   if (fmt === "MP4" && (W % 2 || H % 2)) { msg("Para MP4 el ancho y el alto deben ser números pares (el video estándar no admite medidas impares)."); return; }
   const id = `custom-${W}x${H}-${fmt}${fmt === "MP4" ? "-" + dur : ""}`;
   let q = S.custom.find(x => x.id === id);
