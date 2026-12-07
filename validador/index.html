@@ -941,7 +941,7 @@ function evaluate(e, s) {
   const v = C.some(c => c.l === "err") ? "err" : C.some(c => c.l === "warn") ? "warn" : "ok";
   return { v, checks: C, expected, detected };
 }
-const VLABEL = { ok: "Cumple", warn: "Revisar", err: "No cumple" };
+const VLABEL = { ok: "Cumple", warn: "Revisar", err: "No cumple", none: "Sin medida" };
 function resultFor(e) {
   if (e.status !== "listo") return null;
   let s = null, auto = false;
@@ -958,6 +958,8 @@ function resultFor(e) {
     s = matches.length ? matches[0].s : autoPick(e);
   } else { s = findSup(e.sel); }
   const fuente = S.plan ? "del plan" : "del catálogo";
+  // Sin plan y sin soportes en el catálogo: no hay contra qué revisarlo (no es un error del arte)
+  if (!s && auto && !candidates().length) return { v: "none", s: null, auto, matches: [], checks: [{ l: "info", t: "No hay soportes en el catálogo para compararlo. Para adaptarlo, presiona “Hacer a una medida” y escribe la medida y el formato que necesitas." }], expected: "", detected: fileDims(e).vec ? "" : `${e.info.w} × ${e.info.h} px` };
   if (!s) return { v: "err", s: null, auto, matches: [], checks: [{ l: "err", t: candidates().length ? (auto ? `Ninguna medida ${fuente} se parece a este arte. Elige el soporte a mano para ver qué falla.` : "El soporte elegido ya no existe.") : "Todavía no hay soportes en el catálogo." }], expected: "", detected: fileDims(e).vec ? "" : `${e.info.w} × ${e.info.h} px` };
   const r = { ...evaluate(e, s), s, auto };
   if (!auto) matches = r.v !== "err" ? [{ s, v: r.v }] : [];
@@ -1457,7 +1459,7 @@ function renderGlobal() {
 }
 function renderResults() {
   const box = $("#results"); box.replaceChildren();
-  const counts = { ok: 0, warn: 0, err: 0 };
+  const counts = { ok: 0, warn: 0, err: 0, none: 0 };
   if (!S.files.length) box.append(el("div", { class: "empty", text: "Aún no hay artes. Arrastra archivos a la zona de arriba o usa “Elegir archivos”." }));
   for (const e of S.files) {
     const r = resultFor(e);
@@ -1470,7 +1472,7 @@ function renderResults() {
     if (e.status === "leyendo") { pill = el("span", { class: "pill p-wait", text: "Leyendo…" }); }
     else if (e.status === "error") { pill = el("span", { class: "pill p-err", text: "No se pudo leer" }); body.append(el("ul", { class: "checks" }, el("li", { class: "l-err", text: e.err }))); counts.err++; }
     else {
-      pill = el("span", { class: "pill p-" + r.v, text: VLABEL[r.v] });
+      pill = el("span", { class: "pill " + (r.v === "none" ? "p-wait" : "p-" + r.v), text: VLABEL[r.v] });
       const dl = el("dl", { class: "cmp" });
       if (r.s) dl.append(el("dt", { text: r.s.plan ? "Plan" : "Soporte" }), el("dd", { text: supLabel(r.s) + (r.s.plan ? ` (${r.s.ubicaciones.length} ubic.)` : "") + (r.auto && !r.s.plan ? " (automático)" : "") }));
       if (r.otros && r.otros.length) dl.append(el("dt", { text: "También" }), el("dd", { text: r.otros.map(m => supLabel(m.s)).join("; ") }));
@@ -1483,6 +1485,7 @@ function renderResults() {
     sel.append(...supOptions(e.sel, true, ap ? `Automático: ${ap.nombre}` : "Automático"));
     const ap2 = r && r.s ? adaptPlan(e, r.s) : null;
     const extra = [];
+    if (r && r.v === "none") extra.push(el("button", { type: "button", class: "primary", text: "Hacer a una medida", onclick: () => { const b = $("#customBox"); b.scrollIntoView({ behavior: "smooth", block: "center" }); setTimeout(() => $("#cW").focus(), 350); } }));
     if (ap2) { const b = el("button", { type: "button", text: ap2.label }); b.onclick = () => runAdapt(e, ap2, b); extra.push(b, el("p", { class: "hint", text: ap2.nota })); }
     if (e.adaptado) {
       extra.push(el("p", { class: "hint", text: e.adaptado }));
