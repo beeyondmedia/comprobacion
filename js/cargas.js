@@ -80,12 +80,24 @@ export function viewCargaCampana(main) {
     main.innerHTML = `<div class="pagehead"><h1>Nueva campaña</h1></div>${steps(STEPS, 2)}<div id="rev"></div>
     <div class="row" style="margin-top:14px"><button class="btn" type="button" id="back2">Regresar</button><button class="btn primary" type="button" id="send">Cargar campaña</button></div><div id="smsg" hidden style="margin-top:10px"></div>`;
     renderCampaignReview($("#rev"), draft, true);
+    let dupOk = false;   // firma de las decisiones cuando se avisó de filas repetidas; si no cambia, el segundo clic carga
+    const firma = () => JSON.stringify(draft.periodos.map((p) => p.filas.map(destino)));
+    $("#rev").addEventListener("revchange", () => { if (dupOk && dupOk !== firma()) { dupOk = false; $("#send").textContent = "Cargar campaña"; $("#smsg").hidden = true; } });
     $("#back2").onclick = step2;
     $("#send").onclick = async () => {
       readCampaignReview($("#rev"), draft);
       const m = $("#smsg"); m.hidden = false;
       const errs = validateCampaign(draft);
       if (errs.length) { m.className = "msg err"; m.innerHTML = "Corrige antes de cargar:<br>" + errs.slice(0, 10).map(esc).join("<br>"); return; }
+      const dups = duplicados(draft);
+      if (dups.length && dupOk !== firma()) {
+        dupOk = firma(); $("#send").textContent = "Cargar de todos modos";
+        m.className = "msg warn";
+        m.innerHTML = `<b>Hay filas que quedaron en el mismo soporte.</b> Cada soporte se cuenta una sola vez por periodo, así que ${dups.map((x) => `${esc(x.periodo)} quedaría con <b>${x.unicos} soportes</b> de ${x.filas} filas`).join(" y ")}.<br>
+          ${dups.map((x) => x.grupos.map((g) => `${esc(x.periodo)} · filas ${g.filas.join(", ")} → ${esc(g.soporte)}`).join("<br>")).join("<br>")}
+          <br>Si son pantallas distintas, cambia esas filas a <b>Dar de alta como soporte nuevo</b> o <b>Asignar otro ID</b>. Si de verdad es el mismo soporte, presiona <b>Cargar de todos modos</b>.`;
+        return;
+      }
       const id = "K" + Date.now().toString(36).toUpperCase();
       $("#send").disabled = true; m.className = "msg warn"; m.textContent = "Cargando…";
       try {
@@ -158,6 +170,22 @@ function decisionCell(r, prefix, editable) {
       <input data-nf="owner" value="${esc(n.owner || "")}" placeholder="Media owner" aria-label="Media owner">
     </div>`;
 }
+// Soporte al que queda cada fila (null = omitida). Dos altas nuevas con los mismos datos son el mismo soporte.
+const newKeyOf = (n) => [n.esp, n.sop, n.ub, n.det, n.ciudad, n.owner].map(key).join("|");
+const destino = (r) => r.dec === "id" ? (r.id ? "id:" + r.id : null) : r.dec === "nuevo" && r.nuevo ? "nuevo:" + newKeyOf(r.nuevo) : null;
+// Filas de un mismo periodo que quedan en el mismo soporte: el periodo lo cuenta una sola vez.
+export function duplicados(d) {
+  const out = [];
+  d.periodos.forEach((p) => {
+    const g = new Map();
+    for (const r of p.filas) { const k = destino(r); if (!k) continue; if (!g.has(k)) g.set(k, []); g.get(k).push(r); }
+    const grupos = [...g].filter(([, rs]) => rs.length > 1).map(([k, rs]) => ({ soporte: k.startsWith("id:") ? siteLabel(k.slice(3)) : "Alta nueva: " + (rs[0].nuevo.ub || rs[0].ubic), filas: rs.map((r) => r.fila) }));
+    const unicos = g.size, filas = p.filas.filter((r) => destino(r)).length;
+    if (grupos.length) out.push({ periodo: p.periodo, grupos, unicos, filas });
+  });
+  return out;
+}
+const countsHtml = (d) => d.periodos.map((p) => { const n = new Set(p.filas.map(destino).filter(Boolean)).size; return `<span class="pill p-Pendiente">${esc(p.periodo)}: ${n} soportes</span>`; }).join("");
 const matchPill = (r) => `<span class="pill ${pillCls(r.match)}">${{ encontrado: "Encontrado", dudoso: "Dudoso", nuevo: "No existe" }[r.match]}</span>`;
 function countDec(filas) {
   const c = { encontrado: 0, dudoso: 0, nuevo: 0, altas: 0, omitidas: 0 };
@@ -168,7 +196,7 @@ export function renderCampaignReview(el, d, editable) {
   const pers = d.periodos;
   el.innerHTML = `<div class="stack">
     <div class="panel"><div class="row" style="justify-content:space-between"><div><h3 style="margin:0">${esc(d.campana.nombre)}</h3><span class="note">${esc(d.campana.cliente || "Sin cliente")} · ${esc(d.archivo || "")}</span></div>
-    <div class="counts">${pers.map((p) => `<span class="pill p-Pendiente">${esc(p.periodo)}: ${p.filas.filter((f) => f.dec !== "omitir").length} soportes</span>`).join("")}</div></div>
+    <div class="counts" id="revCounts">${countsHtml(d)}</div></div>
     ${editable ? `<p class="note" style="margin:10px 0 0">Revisa sobre todo los <b>dudosos</b> y los que <b>no existen</b>: elige el soporte correcto, dalo de alta como nuevo u omite la fila.</p>` : ""}</div>
     ${pers.map((p, pi) => { const c = countDec(p.filas); return `<details class="sec" ${c.dudoso || c.nuevo ? "open" : ""}><summary>${esc(p.periodo)}${p.fechas ? " · " + esc(p.fechas) : ""} <span class="note">pestaña ${esc(p.hoja)}</span>
       <span class="pill p-encontrado">${c.encontrado} encontrados</span><span class="pill p-dudoso">${c.dudoso} dudosos</span><span class="pill p-nuevo">${c.nuevo} no existen</span>${c.omitidas ? `<span class="pill p-omitir">${c.omitidas} omitidas</span>` : ""}</summary>
@@ -187,6 +215,7 @@ export function renderCampaignReview(el, d, editable) {
   </div>`;
   if (!editable) return;
   el.onchange = (e) => {
+    setTimeout(() => { readCampaignReview(el, d); const c = $("#revCounts", el); if (c) c.innerHTML = countsHtml(d); el.dispatchEvent(new CustomEvent("revchange")); }, 0);
     const sel = e.target.closest("[data-dec]");
     if (sel) {
       const p = sel.dataset.dec; $(`[data-otro="${p}"]`, el).hidden = sel.value !== "otro"; $(`[data-new="${p}"]`, el).hidden = sel.value !== "nuevo";
