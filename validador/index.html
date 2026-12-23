@@ -941,7 +941,16 @@ function evaluate(e, s) {
   const v = C.some(c => c.l === "err") ? "err" : C.some(c => c.l === "warn") ? "warn" : "ok";
   return { v, checks: C, expected, detected };
 }
-const VLABEL = { ok: "Cumple", warn: "Revisar", err: "No cumple", none: "Sin medida" };
+const VLABEL = { ok: "Cumple", warn: "Revisar", err: "No cumple", none: "Sin medida", ignorado: "No es del plan" };
+// Con plan, un arte corresponde a una medida solo si trae esa medida: en pantallas los píxeles exactos
+// (o el par más cercano en video); en impresos, la misma proporción (hasta 3 %). Lo demás no es del plan.
+function medidaDelPlan(e, c) {
+  if (!compatible(e, c)) return false;
+  const d = fileDims(e);
+  if (c.tipo === "digital") return (d.w === +c.ancho && d.h === +c.alto) || (e.kind === "video" && evenMatch(d, { W: +c.ancho, H: +c.alto }));
+  return matchScore(e, c) <= 3;
+}
+const IGNORADO_TXT = "No corresponde a ninguna medida del plan: se ignora (no se revisa, no se entrega y no se usa para generar). Si sí es para el plan, elígelo a mano en “Revisar contra”.";
 function resultFor(e) {
   if (e.status !== "listo") return null;
   let s = null, auto = false;
@@ -955,7 +964,12 @@ function resultFor(e) {
     matches = candidates().filter(c => compatible(e, c)).map(c => ({ s: c, ...evaluate(e, c) }))
       .filter(m => m.v !== "err" && (m.s.tipo !== "digital" || (dd.w === +m.s.ancho && dd.h === +m.s.alto) || (e.kind === "video" && evenMatch(dd, { W: +m.s.ancho, H: +m.s.alto }))))
       .sort((a, b) => (a.v === "ok" ? 0 : 1) - (b.v === "ok" ? 0 : 1) || matchScore(e, a.s) - matchScore(e, b.s));
-    s = matches.length ? matches[0].s : autoPick(e);
+    if (matches.length) s = matches[0].s;
+    else if (S.plan) {
+      // Trae una medida del plan pero no cumple (formato, peso, duración…): se revisa contra esa medida
+      s = candidates().filter(c => medidaDelPlan(e, c)).sort((a, b) => matchScore(e, a) - matchScore(e, b))[0] || null;
+      if (!s) return { v: "ignorado", s: null, auto, matches: [], checks: [{ l: "info", t: IGNORADO_TXT }], expected: "", detected: dd.vec ? "" : `${e.info.w} × ${e.info.h} px` };
+    } else s = autoPick(e);
   } else { s = findSup(e.sel); }
   const fuente = S.plan ? "del plan" : "del catálogo";
   // Sin plan y sin soportes en el catálogo: no hay contra qué revisarlo (no es un error del arte)
@@ -1217,7 +1231,10 @@ function genSources(q) {
   // Nunca se genera a partir de otro arte generado: siempre desde un arte de la agencia
   // Si un arte se adaptó (por ejemplo, se convirtió a MP4), se usa su original de la agencia, que es una imagen
   const raster = e => e && e.status === "listo" && !e.generado && ((e.kind === "image" && /^(JPG|PNG|WEBP|GIF)$/.test(e.ext)) || (e.kind === "video" && VID_EXT.test(e.ext))) && e.info && e.info.w;
-  const pool = [...new Set(S.files.map(e => raster(e.original) ? e.original : raster(e) ? e : null).filter(Boolean))];
+  let pool = [...new Set(S.files.map(e => raster(e.original) ? e.original : raster(e) ? e : null).filter(Boolean))];
+  // Con plan, solo se genera desde artes que corresponden al plan; el material que no es del plan se ignora.
+  // (Si ningún arte corresponde al plan, se usan todos para no dejarte sin con qué generar.)
+  if (S.plan && !q.custom) { const delPlan = pool.filter(e => S.plan.reqs.some(c => medidaDelPlan(e, c))); if (delPlan.length) pool = delPlan; }
   const all = pool.filter(e => q.custom || !(e.info.w === q.ancho && e.info.h === q.alto))
     .map(e => {
       const diff = pct(e.info.w / e.info.h, r);
@@ -1459,7 +1476,7 @@ function renderGlobal() {
 }
 function renderResults() {
   const box = $("#results"); box.replaceChildren();
-  const counts = { ok: 0, warn: 0, err: 0, none: 0 };
+  const counts = { ok: 0, warn: 0, err: 0, none: 0, ignorado: 0 };
   if (!S.files.length) box.append(el("div", { class: "empty", text: "Aún no hay artes. Arrastra archivos a la zona de arriba o usa “Elegir archivos”." }));
   for (const e of S.files) {
     const r = resultFor(e);
@@ -1472,7 +1489,7 @@ function renderResults() {
     if (e.status === "leyendo") { pill = el("span", { class: "pill p-wait", text: "Leyendo…" }); }
     else if (e.status === "error") { pill = el("span", { class: "pill p-err", text: "No se pudo leer" }); body.append(el("ul", { class: "checks" }, el("li", { class: "l-err", text: e.err }))); counts.err++; }
     else {
-      pill = el("span", { class: "pill " + (r.v === "none" ? "p-wait" : "p-" + r.v), text: VLABEL[r.v] });
+      pill = el("span", { class: "pill " + (r.v === "none" || r.v === "ignorado" ? "p-wait" : "p-" + r.v), text: VLABEL[r.v] });
       const dl = el("dl", { class: "cmp" });
       if (r.s) dl.append(el("dt", { text: r.s.plan ? "Plan" : "Soporte" }), el("dd", { text: supLabel(r.s) + (r.s.plan ? ` (${r.s.ubicaciones.length} ubic.)` : "") + (r.auto && !r.s.plan ? " (automático)" : "") }));
       if (r.otros && r.otros.length) dl.append(el("dt", { text: "También" }), el("dd", { text: r.otros.map(m => supLabel(m.s)).join("; ") }));
@@ -1497,6 +1514,7 @@ function renderResults() {
   }
   const sm = $("#summary"); sm.replaceChildren();
   if (S.files.length) for (const k of ["ok", "warn", "err"]) if (counts[k]) sm.append(el("span", { class: "count c-" + k, text: `${counts[k]} ${VLABEL[k].toLowerCase()}` }));
+  if (counts.ignorado) sm.append(el("span", { class: "count", text: `${counts.ignorado} no ${counts.ignorado > 1 ? "son" : "es"} del plan (se ignora${counts.ignorado > 1 ? "n" : ""})` }));
   $("#copyReport").disabled = !S.files.length; $("#clearFiles").hidden = !S.files.length;
   renderEntregas(); renderPlan();
   const nAd = S.files.filter(e => { const r = resultFor(e); return r && r.s && wantsAdapt(e, r); }).length;
@@ -1508,11 +1526,11 @@ function soloPar(e, sup) {
   return !evaluate(e, sup).checks.some(c => c.l === "err" || (c.l === "warn" && !/medidas impares/.test(c.t)));
 }
 function entregas() {
-  const incl = $("#inclWarn").checked, groups = new Map(); let fuera = 0;
+  const incl = $("#inclWarn").checked, groups = new Map(); let fuera = 0, ignorados = 0;
   for (const e of S.files) {
     const r = resultFor(e);
     const ms = r ? (r.matches || []).filter(m => m.v === "ok" || incl || soloPar(e, m.s)) : [];
-    if (!ms.length) { if (e.status !== "leyendo") fuera++; continue; }
+    if (!ms.length) { if (r && r.v === "ignorado") ignorados++; else if (e.status !== "leyendo") fuera++; continue; }
     // Si el mismo arte cumple dos medidas iguales del mismo proveedor (ej. spots de 10 s y de 20 s), va una sola vez
     const seen = new Map();
     for (const m of ms) {
@@ -1523,12 +1541,12 @@ function entregas() {
       seen.set(k, it); groups.get(p).push(it);
     }
   }
-  return { groups, fuera };
+  return { groups, fuera, ignorados };
 }
 const safeName = t => String(t).replace(/×/g, "x").replace(/[\\/:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() || "sin-nombre";
 function renderEntregas() {
   const box = $("#entregas"), t = $("#entTable");
-  const { groups, fuera } = entregas();
+  const { groups, fuera, ignorados } = entregas();
   { const n = [...groups.values()].reduce((a, x) => a + x.length, 0); const zb = $("#zipAll"); zb.hidden = !n; if (!zb.disabled) zb.textContent = `Descargar todos en una carpeta (${n})`; }
   box.hidden = !S.files.length; t.replaceChildren();
   // Con plan: medidas de cada media owner que todavía no tienen arte para entregar, y por qué
@@ -1569,6 +1587,7 @@ function renderEntregas() {
   }
   t.append(tb);
   if (fuera) tb.append(el("tr", null, el("td", { colspan: 6, class: "hint", text: `${fuera} arte${fuera > 1 ? "s" : ""} no se incluye${fuera > 1 ? "n" : ""} porque no cumple${fuera > 1 ? "n" : ""} o no tiene${fuera > 1 ? "n" : ""} soporte.` })));
+  if (ignorados) tb.append(el("tr", null, el("td", { colspan: 6, class: "hint", text: `${ignorados} arte${ignorados > 1 ? "s" : ""} no corresponde${ignorados > 1 ? "n" : ""} a ninguna medida del plan y se ignora${ignorados > 1 ? "n" : ""}.` })));
 }
 let zipP = null;
 const jszip = () => zipP ||= loadScript("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js").then(() => window.JSZip).catch(e => { zipP = null; throw e; });
