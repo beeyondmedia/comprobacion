@@ -181,3 +181,8 @@ td{padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
 /* Dentro de la app principal: sin barra lateral propia (la pone la página principal). */
 .embebido .shell{grid-template-columns:minmax(0,1fr)}
 .embebido .side{display:none}
+
+/* campañas del año de trabajo */
+.camp-anio{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin-top:4px}
+.chipbtn{border:1px solid var(--line,#ddd);background:var(--surface,#fff);color:inherit;border-radius:99px;padding:2px 9px;font:inherit;font-size:12px;cursor:pointer}
+.chipbtn:hover{border-color:var(--accent,#e63e5a);color:var(--accent,#e63e5a)}

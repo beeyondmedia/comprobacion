@@ -227,3 +227,11 @@ tr.pcara td:first-child{color:var(--muted);text-align:center}
   .modulos{width:100%;flex-direction:column}
   .frames{height:calc(100vh - 60px)}
 }
+
+/* ---------- año de trabajo (barra lateral) */
+.side .anio{display:flex;flex-direction:column;gap:6px;padding:0 8px}
+.side .anio>span{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--side-muted);font-weight:600}
+.side .anio .seg{background:transparent;border-color:var(--side-line)}
+.side .anio .seg button{flex:1;color:var(--side-fg);font-weight:600;padding:7px 6px}
+.side .anio .seg button+button{border-left:1px solid var(--side-line)}
+.side .anio .seg button[aria-pressed="true"]{background:var(--side-active-bg);color:var(--side-active-fg)}

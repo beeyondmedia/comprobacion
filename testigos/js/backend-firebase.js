@@ -29,7 +29,8 @@ export async function getAccess() {
 
 export async function listCampaigns() {
   const snap = await getDocs(collection(db, COLECCION));
-  return snap.docs.map(d => d.id).sort();
+  // [{ id, anio }]: el año guardado, el que trae el identificador (…-2026) o el de la última actualización
+  return snap.docs.map(d => { const x = d.data(), t = x.actualizado?.toDate?.(); return { id: d.id, anio: String(x.anio || (d.id.match(/20\d\d/) || [''])[0] || (t ? t.getFullYear() : '')) }; }).sort((a, b) => a.id.localeCompare(b.id));
 }
 
 export async function loadCampaign(cid) {

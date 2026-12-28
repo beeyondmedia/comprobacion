@@ -10,7 +10,27 @@ export const S = {
   campanas: [], periodos: [], cargas: [],
   F: { camp: "", per: "", city: "", owner: "", esp: "", st: "", q: "", desde: "", hasta: "" },
   loaded: new Set(),
+  anio: "",
 };
+// ---------- año de trabajo (2026, 2027… o "todos"). Se recuerda en este navegador y lo comparte con Testigos.
+export const ANIO_KEY = "bym-anio";
+try { S.anio = localStorage.getItem(ANIO_KEY) || String(new Date().getFullYear()); } catch (e) { S.anio = String(new Date().getFullYear()); }
+export const setAnio = (a) => { S.anio = String(a); try { localStorage.setItem(ANIO_KEY, S.anio); } catch (e) {} };
+// Año de una campaña: el que se le asigne a mano (anio); si no, el primer año que aparece en las fechas de sus periodos
+// ("2 al 12 nov 2026"); si sus periodos no tienen fechas, el año en que se cargó.
+export function anioDe(c) {
+  if (!c) return "";
+  if (c.anio) return String(c.anio);
+  const ys = S.periodos.filter((p) => p.campanaId === c.id).sort((a, b) => (a.orden || "").localeCompare(b.orden || ""))
+    .map((p) => (String(p.fechas || "").match(/\b20\d\d\b/) || [])[0]).filter(Boolean);
+  if (ys.length) return ys[0];
+  const t = Date.parse(c.creado || ""); return isNaN(t) ? "" : String(new Date(t).getFullYear());
+}
+export const enAnio = (c) => S.anio === "todos" || anioDe(c) === S.anio;
+export function aniosDisponibles() {
+  const ys = new Set(S.campanas.map(anioDe).filter(Boolean)); ys.add(String(new Date().getFullYear())); if (S.anio !== "todos") ys.add(S.anio);
+  return [...ys].sort((a, b) => b.localeCompare(a));
+}
 try { Object.assign(S.F, JSON.parse(localStorage.getItem("bym-filtros") || "{}")); } catch (e) {}
 export const saveF = () => { try { localStorage.setItem("bym-filtros", JSON.stringify(S.F)); } catch (e) {} };
 
@@ -35,7 +55,7 @@ export function site(id) { return S.catalogo.get(id); }
 export const porNombre = (a, b) => String(a || "").localeCompare(String(b || ""), "es", { sensitivity: "base", numeric: true });
 export function periodosActivos() {
   const camp = new Map(S.campanas.map((c) => [c.id, c]));
-  return S.periodos.filter((p) => p.activo !== false && (camp.get(p.campanaId)?.activo !== false))
+  return S.periodos.filter((p) => p.activo !== false && (camp.get(p.campanaId)?.activo !== false) && enAnio(camp.get(p.campanaId)))
     .sort((a, b) => porNombre(a.campana, b.campana) || (a.orden || "").localeCompare(b.orden || "") || a.id.localeCompare(b.id));
 }
 // Momento en que se cargó una campaña: su fecha "creado" o, en campañas viejas, la que va en el id de su carga (K + fecha en base 36)

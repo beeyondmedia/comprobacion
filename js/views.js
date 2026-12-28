@@ -1,6 +1,6 @@
 // Vistas de operación: Control, Avance, Campañas, Inventario y Usuarios.
 import { S, $, $$, esc, opt, pct, fecha, nowIso, nombreDe, pillCls, toast, can, saveF, ESTATUS, ROLES,
-  allRows, stOf, filtered, counts, stackBar, summaryHTML, periodosActivos, periodosPorCarga, site, matchQuery, fold, porNombre, cleanSite, nextSiteIds, parseFechas, rangoPeriodo, enRango, fechaCorta } from "./core.js";
+  allRows, stOf, filtered, counts, stackBar, summaryHTML, periodosActivos, enAnio, periodosPorCarga, site, matchQuery, fold, porNombre, cleanSite, nextSiteIds, parseFechas, rangoPeriodo, enRango, fechaCorta } from "./core.js";
 import { downloadXlsx } from "./excel.js";
 import { DOMINIO } from "./config.js";
 
@@ -316,7 +316,7 @@ export function viewCampanas(main) {
   const draw = () => {
     const all = allRows(S.periodos);
     const ap = can("aprobador");
-    const camps = [...S.campanas].sort((a, b) => porNombre(a.nombre, b.nombre));
+    const camps = S.campanas.filter(enAnio).sort((a, b) => porNombre(a.nombre, b.nombre));
     main.innerHTML = `<div class="pagehead"><h1>Campañas</h1>${can("verificador") ? `<a class="btn primary" href="#carga-campana">Subir campaña nueva</a>` : ""}</div>
     ${camps.length ? "" : `<div class="panel empty">Aún no hay campañas. ${can("verificador") ? `<a href="#carga-campana">Sube la primera</a>.` : ""}</div>`}
     <div class="stack">${camps.map((c) => {

@@ -8,7 +8,8 @@ export const name = 'demo';
 export function init(onUser) { onUser({ uid: 'demo', email: 'demo@beeyondmedia.com', name: 'Demostración' }); }
 export async function logOut() {}
 export async function getAccess() { return { rol: 'admin', activo: true }; }
-export async function listCampaigns() { return Object.keys(state.campanas).sort(); }
+// [{ id, anio }]: el año guardado, o el que trae el identificador (…-2026)
+export async function listCampaigns() { return Object.keys(state.campanas).sort().map(id => ({ id, anio: String(state.campanas[id].anio || (id.match(/20\d\d/) || [''])[0]) })); }
 export async function loadCampaign(cid) { return structuredClone(state.campanas[cid] || {}); }
 export async function updateCampaign(cid, fn) {
   const { next, value } = fn(structuredClone(state.campanas[cid] || {}));

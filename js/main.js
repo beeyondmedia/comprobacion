@@ -1,6 +1,6 @@
 // Punto de entrada: inicio de sesión, menú, rutas y suscripciones a la base.
 import { FIREBASE_CONFIG, DOMINIO, EMPRESA } from "./config.js";
-import { S, $, esc, can, ROLES, nowIso, toast } from "./core.js";
+import { S, $, esc, can, ROLES, nowIso, toast, aniosDisponibles, setAnio } from "./core.js";
 import { viewControl, viewAvance, viewCampanas, viewInventario, viewUsuarios, closeDrawer, drawerOpenWithFocus } from "./views.js";
 import { viewCargaCampana, viewCargaInventario, viewHistorial, pendingCount } from "./cargas.js";
 import { viewCargaPpt } from "./carga-ppt.js";
@@ -75,8 +75,17 @@ function startData() {
   shell();
 }
 
+// Selector de año (2027 · 2026 · Todos): los años que tienen campañas, más el actual.
+function renderAnios() {
+  const box = $("#anioBox"); if (!box) return;
+  const html = `<span>Año de trabajo</span><div class="seg" role="group" aria-label="Año de trabajo">${[...aniosDisponibles(), "todos"].map((a) => `<button type="button" data-anio="${a}" aria-pressed="${S.anio === a}">${a === "todos" ? "Todos" : a}</button>`).join("")}</div>`;
+  if (box.innerHTML === html) return;
+  box.innerHTML = html;
+  box.querySelectorAll("[data-anio]").forEach((b) => (b.onclick = () => { setAnio(b.dataset.anio); renderAnios(); go(); }));
+}
 function refresh() {
   if (!S.perfil || !$("#main")) return;
+  renderAnios();
   const b = $("#navBadge"); if (b) { const n = pendingCount(); b.textContent = n; b.hidden = !n; }
   if (S.loaded.size < 5) return;
   if ($("#mainLoading")) return go();
@@ -106,11 +115,13 @@ function renderSide() {
     validador: grupo("Operación", nav("validador", "Revisar artes") + nav("validador-soportes", "Soportes de proveedores")),
   };
   side.innerHTML = `<div class="brand">${LOGO}<b>Comprobación fotográfica</b></div>
+    <div class="anio" id="anioBox"></div>
     <div class="modulos">${MODULOS.map((m) => `<div class="modulo" data-mod="${m.id}">
       <button class="modbtn" type="button" aria-expanded="false" aria-controls="sub-${m.id}"><span>${m.t}</span><span class="chev" aria-hidden="true"></span></button>
       <div class="sub" id="sub-${m.id}" hidden>${sub[m.id]}</div></div>`).join("")}</div>
     <div class="me"><div><b>${esc(S.perfil.nombre || S.auth.email)}</b><div class="note">${esc(ROLES[S.perfil.rol] || S.perfil.rol)} · ${esc(S.auth.email)}</div></div><div class="row2"><button class="btn small themebtn" type="button" data-tema>${temaLabel()}</button><button class="btn small" type="button" id="logout">Salir</button></div></div>`;
   $("#logout").onclick = () => S.be.signOut();
+  renderAnios();
   document.querySelectorAll("[data-tema]").forEach((b) => (b.onclick = toggleTema));
   side.querySelectorAll(".modbtn").forEach((b) => (b.onclick = () => {
     const m = MODULOS.find((x) => x.id === b.parentElement.dataset.mod);

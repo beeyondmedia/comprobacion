@@ -503,10 +503,20 @@ async function exportUpdate() {
   finally { button.disabled = false; }
 }
 
+// Cuando cambias el año en la barra de la izquierda, la lista se actualiza sola
+window.addEventListener('storage', e => { if (e.key === 'bym-anio') refreshCampaigns(); });
 async function refreshCampaigns() {
   try {
-    const list = await backend.listCampaigns();
-    $('campaign-list').replaceChildren(...list.map(id => { const o = node('option'); o.value = id; return o; }));
+    // Solo las campañas del año de trabajo elegido en la barra de la izquierda (las que no tienen año salen siempre)
+    let anio = ''; try { anio = localStorage.getItem('bym-anio') || ''; } catch { /* sin almacenamiento */ }
+    const list = (await backend.listCampaigns()).filter(c => !anio || anio === 'todos' || !c.anio || c.anio === anio);
+    $('campaign-list').replaceChildren(...list.map(c => { const o = node('option'); o.value = c.id; return o; }));
+    const n = $('campaign-anio');
+    if (n) {
+      n.replaceChildren(document.createTextNode(anio && anio !== 'todos' ? `Campañas de ${anio}: ` : 'Todas las campañas: '));
+      if (!list.length) n.append('ninguna todavía');
+      for (const c of list) { const b = node('button'); b.type = 'button'; b.className = 'chipbtn'; b.textContent = c.id; b.onclick = () => { $('campaign').value = c.id; $('campaign').dispatchEvent(new Event('change', { bubbles: true })); }; n.append(b); }
+    }
   } catch (e) { console.warn(e); }
 }
 
