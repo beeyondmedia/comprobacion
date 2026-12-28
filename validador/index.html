@@ -1354,7 +1354,7 @@ async function generateFor(o) {
   const nm = `${base}_${q.ancho}x${q.alto}_generado.${ext === "JPG" ? "jpg" : ext.toLowerCase()}`;
   const f = new File([blob], nm, { type: MIME[ext] });
   const modo = o.mode === "crop" ? "recortando orillas" : o.lejos ? "con proporción muy distinta, rellenando orillas" : "rellenando orillas";
-  const ne = { id: ++seq, file: f, name: nm, ext, sizeMB: f.size / 1048576, status: "leyendo", info: null, sel: q.id, generado: true, adaptado: `Generado por la app desde ${src.file.name}, ${modo}${vid && ext === "MP4" ? ", con el video completo (sin audio)" : vid ? `, con el cuadro del segundo ${nf(o.t != null ? o.t : Math.max(0, (src.info.dur || 0) - 0.1))} del video` : ext === "MP4" ? `, en MP4 de ${+q.duracionSeg || 10} s` : ""}${o.auto ? " (en automático; revísalo)" : ""}.${po.aviso}` };
+  const ne = { id: ++seq, file: f, name: nm, ext, sizeMB: f.size / 1048576, status: "leyendo", info: null, sel: S.plan && q.plan ? "auto" : q.id, generado: true, adaptado: `Generado por la app desde ${src.file.name}, ${modo}${vid && ext === "MP4" ? ", con el video completo (sin audio)" : vid ? `, con el cuadro del segundo ${nf(o.t != null ? o.t : Math.max(0, (src.info.dur || 0) - 0.1))} del video` : ext === "MP4" ? `, en MP4 de ${+q.duracionSeg || 10} s` : ""}${o.auto ? " (en automático; revísalo)" : ""}.${po.aviso}` };
   S.files.push(ne); track(ne);
   return ne;
 }
@@ -1388,8 +1388,15 @@ async function generateOne(q) {
   try { const bmp = best.e.kind === "video" ? await videoFrame(best.e.file) : await createImageBitmap(best.e.file); return await generateFor({ q, src: best.e, bmp, mode: best.lejos || best.diff > 8 ? "fill" : "crop", auto: true, lejos: best.lejos }); } catch (err) { console.error(err); return null; }
 }
 let PEND = [];
+// Mismo media owner, misma medida y mismo archivo de salida = un solo arte (aunque el plan la repita con otra duración o formato escrito distinto)
+function genKey(q) {
+  const src = (genSources(q)[0] || {}).e;
+  const ext = pickOut(fmtList(q.formatos), q.tipo !== "impreso", src && src.kind === "video" ? "MP4" : null, S.outFmt).ext || "JPG";
+  return [String(q.proveedor || "").toLowerCase(), q.ancho, q.alto, ext, ext === "MP4" ? (+q.duracionSeg || 10) : ""].join("|");
+}
+const pendUnicas = () => { const seen = new Set(); return PEND.filter(q => genSources(q).length && !seen.has(genKey(q)) && seen.add(genKey(q))); };
 async function generateAll(btn) {
-  const todo = PEND.filter(q => genSources(q).length);
+  const todo = pendUnicas();
   if (!todo.length) return;
   btn.disabled = true; let n = 0;
   for (const q of todo) {
@@ -1553,7 +1560,7 @@ function renderEntregas() {
   const faltan = new Map();
   if (S.plan && S.files.length) {
     const cubiertas = new Set();
-    for (const arr of groups.values()) for (const x of arr) cubiertas.add(x.r.s.id);
+    for (const arr of groups.values()) for (const x of arr) { cubiertas.add(x.r.s.id); for (const m of x.r.mas || []) cubiertas.add(m.id); }
     const results = S.files.map(e => ({ e, r: resultFor(e) }));
     for (const q of S.plan.reqs) {
       if (cubiertas.has(q.id)) continue;
@@ -1570,7 +1577,7 @@ function renderEntregas() {
     }
   }
   PEND = [...faltan.values()].flat().map(x => x.q);
-  const nGen = PEND.filter(q => genSources(q).length).length;
+  const nGen = pendUnicas().length;
   const gb = $("#genAll"); gb.hidden = !nGen; if (!gb.disabled) gb.textContent = `Generar todas las que faltan (${nGen})`;
   const provs = [...new Set([...groups.keys(), ...faltan.keys()])];
   if (!provs.length) { t.append(el("tbody", null, el("tr", null, el("td", { class: "empty", text: "Todavía no hay artes que cumplan para armar entregas." })))); return; }
