@@ -7,6 +7,10 @@ let state = read();
 export const name = 'demo';
 export function init(onUser) { onUser({ uid: 'demo', email: 'demo@beeyondmedia.com', name: 'Demostración' }); }
 export async function logOut() {}
+// En la demostración no hay Drive: la app usa una carpeta de ejemplo hecha con el plan.
+export const driveDemo = true;
+export const tokenDrive = () => 'demo';
+export async function conectarDrive() { return 'demo'; }
 export async function getAccess() { return { rol: 'admin', activo: true }; }
 // [{ id, anio }]: el año guardado, o el que trae el identificador (…-2026)
 export async function listCampaigns() { return Object.keys(state.campanas).sort().map(id => ({ id, anio: String(state.campanas[id].anio || (id.match(/20\d\d/) || [''])[0]) })); }

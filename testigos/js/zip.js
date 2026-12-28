@@ -81,7 +81,17 @@ async function dataStart(zip, entry) {
   return entry._start;
 }
 
+// Foto que no viene de un ZIP (Google Drive): entry.fetch() la baja una vez y se guarda en memoria
+// como archivo "sin comprimir", así buildZip la copia igual que una del ZIP.
+async function fetched(entry) {
+  if (entry._blob) return entry._blob;
+  if (!entry._pending) entry._pending = entry.fetch().then(b => {
+    entry._blob = b; entry.method = 0; entry.flags = 0; entry.csize = entry.usize = b.size; entry.crc = null; return b;
+  }).finally(() => { entry._pending = null; });   // si falla, el siguiente intento la vuelve a pedir
+  return entry._pending;
+}
 export async function readEntry(zip, entry, type = '') {
+  if (entry.fetch) { const b = await fetched(entry); return type && b.type !== type ? new Blob([b], { type }) : b; }
   if (entry.flags & 1) throw new Error('El ZIP está protegido con contraseña: ' + entry.name);
   const start = await dataStart(zip, entry);
   const raw = zip.blob.slice(start, start + entry.csize);
@@ -121,8 +131,13 @@ export async function buildZip(items) {
   const parts = [], central = [];
   let offset = 0;
   for (const { name, zip, entry } of items) {
+    if (entry.fetch) {   // foto de Drive: se baja (si no se había bajado) y se le saca el CRC
+      const b = await fetched(entry);
+      if (entry.crc == null) entry.crc = crc32(new Uint8Array(await b.arrayBuffer()));
+      if (!entry.dosDate) { entry.dosTime = 0; entry.dosDate = (46 << 9) | (1 << 5) | 1; }
+    }
     if (entry.flags & 1) throw new Error('El ZIP está protegido con contraseña: ' + entry.name);
-    const start = await dataStart(zip, entry);
+    const start = entry.fetch ? 0 : await dataStart(zip, entry);
     const nameBytes = enc.encode(name);
     const flags = 0x800 | (entry.flags & 0x6);
     if (offset > MAX32 || entry.csize >= MAX32 || entry.usize >= MAX32) {
@@ -133,7 +148,7 @@ export async function buildZip(items) {
     lh.setUint16(8, entry.method, true); lh.setUint16(10, entry.dosTime, true); lh.setUint16(12, entry.dosDate, true);
     lh.setUint32(14, entry.crc, true); lh.setUint32(18, entry.csize, true); lh.setUint32(22, entry.usize, true);
     lh.setUint16(26, nameBytes.length, true); lh.setUint16(28, 0, true);
-    parts.push(lh.buffer, nameBytes, zip.blob.slice(start, start + entry.csize));
+    parts.push(lh.buffer, nameBytes, (entry.fetch ? entry._blob : zip.blob).slice(start, start + entry.csize));
     const ch = new DataView(new ArrayBuffer(46));
     ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, flags, true);
     ch.setUint16(10, entry.method, true); ch.setUint16(12, entry.dosTime, true); ch.setUint16(14, entry.dosDate, true);

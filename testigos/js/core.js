@@ -138,6 +138,8 @@ function sameProvider(a, b) {
 // dirección, desempatan la ciudad y el proveedor. Nunca se adivina con direcciones distintas.
 export function exactCandidates(sites, address, provider, city) {
   let c = sites.filter(s => norm(s.location) === norm(address));
+  // Carpeta de Drive con el nombre del plan: el Nombre Crudos completo o sin su número ("29. CDMX_LANDMARK_Tamarindos")
+  if (!c.length && norm(address)) c = sites.filter(s => norm(s.title) === norm(address) || norm(String(s.title).replace(/^\s*\d+\s*[.)-]\s*/, '')) === norm(address));
   if (c.length > 1) { const byCity = c.filter(s => norm(s.city) === norm(city ?? '')); if (byCity.length) c = byCity; }
   if (c.length > 1) { const exact = c.filter(s => norm(s.provider) === norm(provider)); if (exact.length) c = exact; }
   if (c.length > 1) { const similar = c.filter(s => sameProvider(s.provider, provider)); if (similar.length) c = similar; }
@@ -149,9 +151,10 @@ export function suggest(sites, row, limit = 5) {
   const target = new Set(words(row.address));
   if (!target.size) return [];
   return sites.map(site => {
-    const w = new Set(words(site.location));
-    const inter = [...target].filter(x => w.has(x)).length;
-    let score = inter / (new Set([...target, ...w]).size || 1);
+    // Se compara con la ubicación y con el Nombre Crudos (carpetas de Drive), y cuenta la que más se parezca.
+    const sets = [new Set(words(site.location)), new Set(words(String(site.title).replace(/^\s*\d+\s*[.)-]\s*/, '').replace(/_/g, ' ')))];
+    let w = sets[0], score = -1;
+    for (const ws of sets) { const sc = [...target].filter(x => ws.has(x)).length / (new Set([...target, ...ws]).size || 1); if (sc > score) { score = sc; w = ws; } }
     if (norm(site.city) && norm(site.city) === norm(row.city)) score += 0.1;
     if (sameProvider(site.provider, row.provider)) score += 0.15;
     // Los números de la dirección (calle, #) pesan más.

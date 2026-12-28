@@ -1,6 +1,7 @@
 import { FIREBASE_CONFIG } from './config.js';
 import { recordsFromSheets, planFromSheets, indexArchive, reconcile, exportList, ledgerToList, ledgerFromList, mappingsFromList, suffix, siteStatus, suggest } from './core.js';
 import { openZip, readEntry, buildZip } from './zip.js';
+import * as Drive from './drive.js';
 import { readXlsx } from './xlsx.js';
 import { buildPpt, buildBlankPpt, slideTexts, zetabeTitle, photoLayout, slideContent, chunks, MAX_FOTOS, STATUS_COLORS, statusBox, PLANTILLAS } from './ppt.js';
 import { analyzePpt, matchSites, pptStatus as pptStatusRaw, planUpdate, updatePpt, faltantes, totalFotos } from './pptmerge.js';
@@ -86,6 +87,14 @@ function photoUrl(photo) {
 }
 function picture(photo) {
   const img = node('img'); img.alt = 'Evidencia ' + photo.code; img.decoding = 'async';
+  const entry = state.entryByName.get(photo.member);
+  // Foto de Drive: primero la miniatura de Google (no baja la foto completa); si no se deja ver, la foto completa.
+  if (entry?.thumb && !entry._blob) {
+    img.referrerPolicy = 'no-referrer'; img.loading = 'lazy';
+    img.onerror = () => { img.onerror = null; photoUrl(photo).then(u => { img.src = u; }, () => { img.alt = 'No se pudo leer ' + photo.code; }); };
+    img.src = entry.thumb.replace(/=s\d+$/, '=s480');
+    return img;
+  }
   photoUrl(photo).then(u => { img.src = u; }, () => { img.alt = 'No se pudo leer ' + photo.code; img.title = 'Revisa el aviso de arriba'; });
   return img;
 }
@@ -108,6 +117,48 @@ async function parse(kind, file) {
   return value;
 }
 
+// Fotos desde una carpeta de Google Drive. Se arma lo mismo que con el ZIP: un "ZIP virtual" (cada foto se baja
+// de Drive solo cuando se necesita) y, si no hay reporte, un renglón de reporte por carpeta o por sitio del nombre.
+async function parseDrive(link) {
+  const fid = Drive.idCarpeta(link);
+  message('Leyendo la carpeta de Drive…');
+  const r = backend.driveDemo ? demoCarpeta(state.parsed.plan.value)
+    : await Drive.leerCarpeta(fid, backend.tokenDrive(), p => message(`Leyendo Drive: ${plural(p.carpetas, 'carpeta', 'carpetas')}, ${plural(p.fotos, 'foto', 'fotos')}…`));
+  if (!r.fotos) throw Error(`La carpeta "${r.nombre}" de Drive no tiene fotos JPG o PNG.`);
+  const token = () => { const t = backend.tokenDrive(); if (!t) throw Error('La conexión con Drive caducó (dura una hora). Presiona Revisar otra vez para reconectar.'); return t; };
+  const entries = [], archives = new Map(), rows = [], conReporte = !!state.files.report;
+  const ext = f => /\.(jpe?g|png)$/i.test(f.nombre) ? '' : f.mime === 'image/png' ? '.png' : '.jpg';
+  const mkEntry = (name, f) => { const e = { name, thumb: f.thumb, fetch: f.fetch || (async () => Drive.bajar(f.id, token())) }; entries.push(e); return e; };
+  if (conReporte) {
+    // Con el reporte de Media Nitro: las fotos se reconocen por su código (nombre del archivo), como en el ZIP.
+    const all = r.grupos.flatMap(g => g.fotos);
+    for (const f of all) mkEntry(f.nombre + ext(f), f);
+    for (const [k, v] of indexArchive(entries.map(e => e.name))) archives.set(k, v);
+  } else {
+    for (const u of Drive.gruposAUbicaciones(r.grupos)) {
+      const codes = u.fotos.map(f => {
+        let code = 'D' + f.id.toUpperCase(); while (archives.has(code)) code += 'X';
+        const name = f.id + '/' + f.nombre + ext(f); mkEntry(name, f); archives.set(code, name); return code;
+      });
+      rows.push({ DIRECCION: u.direccion, CIUDAD: u.ciudad, FOTOCODIGOS: codes.join(',') });
+    }
+    state.parsed.report = { sig: 'drive:' + fid, value: rows };
+  }
+  const n = r.fotos;
+  state.parsed.photos = { sig: 'drive:' + fid, value: { zip: { drive: fid, entries }, archives, firma: fid + ':' + n,
+    resumen: `${plural(n, 'foto', 'fotos')} en ${plural(r.grupos.length, 'carpeta', 'carpetas')} de Drive ("${r.nombre}")` } };
+  return state.parsed.photos.value;
+}
+// Demostración: carpeta de ejemplo con dos fotos dibujadas para algunas ubicaciones del plan.
+function demoCarpeta(plan) {
+  const lugares = plan.map(p => p.UBICACION || p.DIRECCION).filter(Boolean).slice(0, 6);
+  const foto = (txt, i) => async () => { const c = document.createElement('canvas'); c.width = 1200; c.height = 900; const g = c.getContext('2d');
+    g.fillStyle = ['#2d6a8f', '#8f2d4a', '#3f8f2d'][i % 3]; g.fillRect(0, 0, 1200, 900); g.fillStyle = '#fff'; g.font = '48px sans-serif'; g.fillText(txt.slice(0, 40), 40, 450);
+    return new Promise(res => c.toBlob(res, 'image/jpeg', 0.9)); };
+  const grupos = lugares.map((l, k) => ({ nombre: l, ruta: ['CDMX', l], fotos: [1, 2].map(i => ({ id: `demo${k}x${i}`, nombre: `IMG_${k}${i}.jpg`, mime: 'image/jpeg', fetch: foto(l + ' · ' + i, k + i) })) }));
+  return { nombre: 'Fotos de ejemplo', grupos, fotos: grupos.length * 2, carpetas: grupos.length };
+}
+
 function apply(data, firma) {
   const result = reconcile(state.parsed.report.value, state.parsed.plan.value, state.parsed.photos.value.archives,
     mappingsFromList(data.equivalencias), ledgerFromList(data.numeracion));
@@ -121,10 +172,15 @@ async function load() {
   const button = $('load'); button.disabled = true;
   try {
     const id = cid();
+    const link = $('drive').value.trim(), conDrive = !!link && !state.files.photos;
+    // Con Drive: primero el permiso de Google (la ventana tiene que abrirse justo al presionar Revisar)
+    if (conDrive) { if (!Drive.idCarpeta(link)) throw Error('Ese no parece el link de una carpeta de Drive (…/drive/folders/…).'); if (!backend.tokenDrive()) { message('Pidiendo permiso a Google para leer Drive…'); await backend.conectarDrive(); } }
     for (const kind of KINDS) {
-      if (!state.files[kind]) throw Error('Falta elegir: ' + { plan: 'plan XLSX', report: 'reporte XLSX', photos: 'ZIP de fotografías' }[kind]);
+      if (conDrive && kind !== 'plan') continue;
+      if (!state.files[kind]) throw Error('Falta elegir: ' + { plan: 'plan XLSX', report: 'reporte XLSX (o pega el link de Drive con las fotos)', photos: 'ZIP de fotografías (o pega el link de la carpeta de Drive)' }[kind]);
     }
-    for (const kind of KINDS) await parse(kind, state.files[kind]);
+    for (const kind of KINDS) if (!conDrive || kind === 'plan' || (kind === 'report' && state.files.report)) await parse(kind, state.files[kind]);
+    if (conDrive) await parseDrive(link);
     // Siempre sincroniza el ZIP leído con el que usan miniaturas y descargas
     // (antes, si algo fallaba después de leerlo, el siguiente intento quedaba sin fotos).
     if (state.zip !== state.parsed.photos.value.zip) {
@@ -136,11 +192,11 @@ async function load() {
     if (state.ppt) setTemplate(state.ppt.template, false);   // la vista previa sigue a la plantilla de la PPT cargada
     else setTemplate(savedTemplate(), false);
     message('Conciliando y guardando numeración de la campaña…');
-    const firma = KINDS.map(k => fileSig(state.files[k])).join('|');
+    const firma = conDrive ? ['drive', state.parsed.photos.value.firma, state.files.report ? fileSig(state.files.report) : ''].join('|') : KINDS.map(k => fileSig(state.files[k])).join('|');
     const out = await backend.updateCampaign(id, data => apply(data, firma));
     render(out.result, out.seleccion);
     const pend = new Set(out.result.unresolved.map(r => r.key)).size;
-    const hojas = ` Plan: hoja ${state.sheets.plan}. Reporte: hoja ${state.sheets.report}.` +
+    const hojas = ` Plan: hoja ${state.sheets.plan}. ` + (conDrive ? `Fotos: ${state.parsed.photos.value.resumen}.` : `Reporte: hoja ${state.sheets.report}.`) +
       (out.result.skipped?.length ? ` Se omitieron ${plural(out.result.skipped.length, 'renglón', 'renglones')} del plan sin Nombre Crudos propio (${[...new Set(out.result.skipped)].join(', ')}).` : '');
     message('Lote listo' + (out.cleared ? ' (lote nuevo: se limpió la selección anterior)' : '') + '.' +
       (pend ? ` Confirma ${plural(pend, 'dirección', 'direcciones')} en el paso 2.` : '') +

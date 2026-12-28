@@ -126,6 +126,14 @@ PPT ya hecha (opcional) ─┘                                                  
 - Si un código aparece dos veces en el ZIP, la app se detiene y lo dice.
 - **No muevas, renombres ni descomprimas el ZIP** mientras trabajas (ni lo dejes en una carpeta que OneDrive/Drive esté sincronizando): el navegador lo lee directamente del archivo.
 
+### Fotos en Google Drive (en lugar del ZIP)
+
+- Pega el link de la carpeta de la campaña en **Fotos en Google Drive** (y no elijas ZIP). La primera vez en cada sesión, Google pide permiso para que la app **lea** tu Drive (solo lectura; dura una hora: después, al presionar **Revisar**, lo vuelve a pedir).
+- Acomodo que entiende, a cualquier profundidad: una **carpeta por ubicación** (`Campaña / CDMX / Reforma 222 / fotos`), o **fotos sueltas con el nombre del sitio** (`Reforma 222_1.jpg`, `Reforma 222 (2).jpg`). Las fotos con nombre de cámara (`IMG_2034.jpg`) se quedan con su carpeta. Solo JPG y PNG.
+- Cada carpeta (o nombre de sitio) se relaciona con el plan por su **dirección/ubicación** o por su **Nombre Crudos** (con o sin número); la carpeta de arriba se toma como ciudad. Las que no coinciden se confirman en el paso 2, como las direcciones del reporte, y quedan guardadas para la campaña.
+- **Con el reporte de Media Nitro** además del link: las fotos se reconocen por su código (nombre del archivo), igual que con el ZIP.
+- Las fotos se bajan de Drive solo al verlas o al armar la PPT y el ZIP; las miniaturas son las de Google. La app nunca cambia ni borra nada en Drive.
+
 ### PPT ya hecha (opcional)
 
 - Una presentación 16:9 (10 × 5.63 in), como las de la plantilla de Beeyond o las que genera esta app.
@@ -261,6 +269,12 @@ La columna **Estatus** del reporte (comentario del monitoreo) se clasifica por u
 5. **Authentication › Configuración › Dominios autorizados:** `beeyondmedia.github.io`.
 
 La configuración web del proyecto está en `js/config.js` (no es secreta: la seguridad la dan las reglas de Firestore).
+
+### Fotos desde Google Drive (una sola vez, en el proyecto `beeyond-comprobacion`)
+
+1. **Firebase › Authentication › Método de acceso › Agregar proveedor › Google › Habilitar** (correo de asistencia: el tuyo) › Guardar. La app sigue entrando con correo y contraseña; Google solo se usa para el permiso de Drive.
+2. **Google Cloud** (<https://console.cloud.google.com>, mismo proyecto) › *APIs y servicios › Biblioteca* › **Google Drive API** › **Habilitar**.
+3. **Google Auth Platform › Público:** elige **Interno** (solo cuentas @beeyondmedia.com, sin revisión de Google). Si solo permite *Externo*, déjalo en **Prueba** y agrega los correos del equipo como usuarios de prueba.
 
 ### Publicación
 
